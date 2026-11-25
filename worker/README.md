@@ -61,6 +61,7 @@ Xem `worker.config.example.json`. Đường dẫn tương đối tính từ thư
 | `protectedPaths` | tệp bí mật: bị sửa thì khôi phục / không giao |
 | `boundaries` | đoạn văn (hoặc mảng) **ranh giới riêng của ứng dụng** — chèn vào `{{boundaries}}` của prompt, như CLAUDE.md của từng ứng dụng |
 | `promptFile` | ghi đè prompt. Placeholder: `projectName projectSlug feedbackId cli repo baseBranch buildCmd allowedPaths boundaries experimentPolicy` (thiếu `experimentPolicy` thì chính sách thí nghiệm được nối vào cuối) |
+| `branchRelease` | `done` (mặc định cũ) \| `hold`: giao `branch` xong thì giữ ở `deploying` "chờ phát hành" tới khi người phụ trách đặt `done` sau khi đã merge + triển khai. **Nghiên cứu bắt buộc `hold`** (nghiệm thu chỉ có nghĩa khi thay đổi đã lên thật) |
 | `research.policies` | ghi đè chính sách nhánh thí nghiệm `{ "<thí nghiệm>": { "<nhánh>": "<đoạn prompt>" } }` — xem [docs/RESEARCH.md](../docs/RESEARCH.md). Worker luôn ghi mô hình THẬT đã chạy (`modelUsage`), phiên bản agent, băm prompt, token, thời gian của mỗi lượt |
 | `pathPrepend` | thư mục thêm vào PATH (cron chạy với môi trường tối thiểu — nơi `npm i -g` đặt `claude`) |
 | `lockDir`, `logDir`, `lockStaleMin` | khoá và nhật ký (`<logDir>/<project>-YYYY-MM-DD.log`; prompt từng lượt ở `<logDir>/prompts/`) |

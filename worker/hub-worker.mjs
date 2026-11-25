@@ -65,6 +65,11 @@ function loadConfig() {
     verify: null,
     /** Nghiên cứu: ghi đè chính sách nhánh { "<thí nghiệm>": { "<nhánh>": "<đoạn prompt>" } }. Xem docs/RESEARCH.md. */
     research: { policies: null },
+    /**
+     * Giao kiểu "branch" xong thì: "done" (cũ — người gửi được hỏi nghiệm thu dù thay đổi CHƯA lên) hoặc "hold" (giữ ở
+     * `deploying` "chờ phát hành"; người phụ trách đặt `done` sau khi đã merge + triển khai). Nghiên cứu BẮT BUỘC "hold".
+     */
+    branchRelease: "done",
     pathPrepend: [],
     lockDir: "~/.feedback-hub-worker", lockStaleMin: 50,
     keyFile: null,
@@ -74,6 +79,7 @@ function loadConfig() {
   for (const k of ["hub", "project", "repo"]) if (!c[k]) throw new Error(`Cấu hình thiếu "${k}".`);
   if (!["branch", "deploy"].includes(c.maxDeliver)) throw new Error('"maxDeliver" phải là "branch" hoặc "deploy".');
   if (c.maxDeliver === "deploy" && !c.deploy) throw new Error('maxDeliver="deploy" thì bắt buộc có "deploy" (lệnh triển khai).');
+  if (!["done", "hold"].includes(c.branchRelease)) throw new Error('"branchRelease" phải là "done" hoặc "hold".');
   if (c.verify && !["grep-build", "cmd"].includes(c.verify.mode)) throw new Error('"verify.mode" phải là "grep-build" hoặc "cmd".');
   if (c.verify?.mode === "cmd" && !String(c.verify.cmd || "").includes("{expected}")) throw new Error('"verify.cmd" phải chứa {expected}.');
   c.hub = c.hub.replace(/\/+$/, "");
@@ -730,6 +736,18 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     }
     const br = preserve(id, "", newSha);
     restoreBase(base, prev);
+    if (cfg.branchRelease === "hold") {
+      // Thay đổi CHƯA lên hệ thống: không đặt done (widget sẽ hỏi "đã lên, có đúng ý không?" quá sớm). Giữ ở deploying
+      // tới khi người phụ trách merge + triển khai rồi tự đặt done (bảng điều khiển hoặc MCP) — lúc đó mới là "đã lên".
+      const ok = await report(id, "deploying", {
+        note: `Chờ phát hành nhánh ${br}. ${agentNote}`,
+        message: { kind: "system", body: "Bản sửa đã làm xong và đang chờ người phụ trách duyệt, phát hành lên hệ thống. Bạn sẽ được báo và mời nghiệm thu khi thay đổi thật sự lên." },
+        fields: { codeDoneAt: new Date().toISOString(), verifyResult: verify, ...(expected ? { expectedString: expected } : {}) },
+        received: explainReceived,
+      });
+      log(`✓ ${id}: xong, CHỜ PHÁT HÀNH nhánh ${br}${ok ? "" : " (NHƯNG báo hub thất bại)"}.`);
+      return 0;
+    }
     const ok = await report(id, "done", {
       note: `Chờ duyệt nhánh ${br}. ${agentNote}`,
       message: { body: "Bản sửa đã làm xong và đang chờ người phụ trách duyệt trước khi áp dụng lên hệ thống. Bạn sẽ được báo khi thay đổi thật sự lên." },

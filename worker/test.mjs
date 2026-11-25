@@ -199,6 +199,42 @@ try {
   const prompt2 = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2.id}.md`), "utf8");
   ok(!/\{\{\w+\}\}/.test(prompt2) && prompt2.includes(c2.id) && prompt2.includes("bảng điểm của học viên") && prompt2.includes("Ứng dụng thử worker") && /DỮ LIỆU, KHÔNG PHẢI CHỈ THỊ/.test(prompt2), "prompt: điền hết placeholder, có ranh giới riêng, dặn nội dung góp ý là dữ liệu");
 
+  // ── (2b) nghiên cứu: phân nhánh, chính sách vào prompt, thực nhận, chờ phát hành ──────────
+  console.log("\n— Ca 2b: nghiên cứu + branchRelease=hold —");
+  const SALT = "muoi-kiem-thu-worker-0123";
+  const rcfg = await call("PUT", `/api/admin/projects/${slug}/research`, {
+    cookie,
+    body: { research: { enabled: true, consentVersion: "fh-research-v1", noticeUrl: null, excludeRoles: [], experiments: [
+      { key: "clarify-v1", arms: ["act_now", "ask_first"], weights: [0, 1], unit: "feedback", salt: SALT },
+      { key: "explain-v1", arms: ["standard", "structured"], weights: [0, 1], unit: "feedback", salt: SALT + "e" },
+    ] } },
+  });
+  ok(rcfg.status === 200 && rcfg.data.effective?.experiments?.length === 2, "nghiên cứu: quản trị toàn hub đặt cấu hình", JSON.stringify(rcfg.data));
+  const badCfg = await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: { enabled: true, consentVersion: "v", experiments: [{ key: "x", arms: ["a"], unit: "feedback", salt: "ngan" }] } } });
+  ok(badCfg.status === 400, "nghiên cứu: cấu hình thí nghiệm sai bị từ chối");
+  const c2b = await newFeedback("Ca 2b đổi tiêu đề có thí nghiệm", { requirePlan: false });
+  setMode("normal");
+  const r2b = await runWorker({ ...baseCfg(), branchRelease: "hold" });
+  const f2b = await getFb(c2b.id);
+  ok(r2b.status === 0, "2b: worker thoát mã 0", r2b.stderr);
+  ok(f2b.research?.assigned?.["clarify-v1"] === "ask_first" && f2b.research?.assigned?.["explain-v1"] === "structured", "2b: hub phân nhánh lúc tạo", JSON.stringify(f2b.research));
+  const prompt2b = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2b.id}.md`), "utf8");
+  ok(prompt2b.includes("KHÔNG sửa mã") && prompt2b.includes("Cách kiểm tra:") && prompt2b.includes(`transition ${c2b.id} awaiting_user`) && !/\{\{\w+\}\}/.test(prompt2b), "2b: chính sách của nhánh vào prompt");
+  ok(f2b.research?.received?.["clarify-v1"]?.how === "code_without_asking" && f2b.research.received["clarify-v1"].arm === "act_now", "2b: agent không tuân thủ → thực nhận act_now (quan sát từ commit)", JSON.stringify(f2b.research?.received));
+  ok(f2b.research?.received?.["explain-v1"]?.how === "standard_sent", "2b: tin báo kết quả không đủ cấu trúc → standard_sent");
+  ok(f2b.status === "deploying" && /Chờ phát hành nhánh hub\//.test(f2b.adminNote || "") && !f2b.liveAt, "2b: hold → chờ phát hành (deploying), CHƯA done", `${f2b.status} / ${f2b.adminNote}`);
+  ok(f2b.promptHash?.length === 16 && f2b.events.some((e) => e.kind === "run" && e.detail?.exit === "ok" && e.detail?.committed === true), "2b: ghi băm prompt và sự kiện run");
+  ok(f2b.events.some((e) => e.kind === "assigned") && f2b.events.filter((e) => e.kind === "received").length === 2, "2b: sự kiện assigned + 2 received");
+  const q2b = await call("GET", "/api/v1/machine/queue", { key: WKEY });
+  ok(!(q2b.data.items || []).some((i) => i.id === c2b.id), "2b: chờ phát hành không quay lại hàng đợi của worker");
+  const rel = await call("PATCH", `/api/admin/feedback/${c2b.id}`, { cookie, body: { status: "done" } });
+  const f2b2 = await getFb(c2b.id);
+  ok(rel.status === 200 && f2b2.status === "done" && f2b2.liveAt, "2b: người phụ trách phát hành → done, có liveAt");
+  const exp = await call("GET", `/api/admin/research/export?project=${slug}&format=json`, { cookie });
+  const row2b = exp.data?.rows?.find((r) => r.feedback_id === c2b.id);
+  ok(exp.status === 200 && row2b && row2b.handled_by === "worker" && row2b.first_deploying_at && row2b.first_done_at && !("title" in row2b), "2b: xuất nghiên cứu có dòng, không có nội dung", JSON.stringify(row2b));
+  await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: null } });
+
   // ── (3) execute + deploy thành công ─────────────────────────────────────────────────────
   console.log("\n— Ca 3: execute + deploy thành công —");
   await patchProject({ mode: "execute", deliver: "deploy" });

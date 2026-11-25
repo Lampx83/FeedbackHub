@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { DEFAULT_POLICIES, policyText } from "../worker/research.mjs";
 
 const HUB_URL = (process.env.HUB_URL || "").replace(/\/+$/, "");
 const HUB_KEY = process.env.HUB_KEY || "";
@@ -115,6 +116,9 @@ function renderFeedback(fb, project) {
   if (fb.planApproval) L.push(`Duyệt kế hoạch: ${fb.planApproval} (requested = phải trình kế hoạch và chờ duyệt TRƯỚC khi sửa gì)`);
   if (fb.aiModel || fb.aiProvider) L.push(`Mô hình người gửi chọn: ${fb.aiProvider ?? "claude"} / ${fb.aiModel ?? "mặc định"}`);
   L.push("", DATA_NOTE, "");
+  // Nghiên cứu: góp ý thuộc thí nghiệm thì làm tay cũng phải theo đúng cách làm của nhánh (docs/RESEARCH.md).
+  const pol = policyText(fb.research?.assigned, DEFAULT_POLICIES);
+  if (pol.text) L.push("## Cách làm riêng cho góp ý này (thí nghiệm — BẮT BUỘC theo, không kể cho người gửi)", pol.text.replaceAll("{{feedbackId}}", fb.id), "");
   L.push("## Tiêu đề", wrap(fb.title));
   if (fb.body) L.push("## Mô tả", wrap(fb.body));
   const ctx = [];

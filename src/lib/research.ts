@@ -256,6 +256,10 @@ export function summarize(fb: Fb, events: Ev[], messages: Msg[], reporterAlias: 
   const runs = ev.filter((e) => e.kind === "run");
   const exposures = ev.filter((e) => e.kind === "exposure");
   const firstDone = firstTo("done");
+  // Ai xử lý: worker tự động (actor ai) hay Claude làm tay (ai_manual) — phân tích chính chỉ dùng "worker"
+  // (worker mới quan sát được điều kiện thực nhận từ commit/kết thúc lượt chạy).
+  const handlers = new Set(ev.filter((e) => e.kind === "status" && (e.actor === "ai" || e.actor === "ai_manual")).map((e) => e.actor));
+  const handledBy = handlers.size === 0 ? null : handlers.size === 2 ? "mixed" : handlers.has("ai") ? "worker" : "manual";
   const fr = readFeedbackResearch(fb.research);
   const assigned = fr?.assigned ?? {};
   const received = fr?.received ?? {};
@@ -272,12 +276,16 @@ export function summarize(fb: Fb, events: Ev[], messages: Msg[], reporterAlias: 
     assigned,
     received,
     status_now: fb.status,
+    handled_by: handledBy,
     created_at: fb.createdAt.toISOString(),
     first_picked_at: firstTo("reviewing")?.toISOString() ?? null,
     first_awaiting_at: firstTo("awaiting_user")?.toISOString() ?? null,
+    // Mã xong, chờ dựng/phát hành (giao "deploy", hoặc "branch" với branchRelease=hold) — tách thời gian AI làm khỏi thời gian chờ phát hành.
+    first_deploying_at: firstTo("deploying")?.toISOString() ?? null,
     first_done_at: firstDone?.toISOString() ?? null,
     last_done_at: lastTo("done")?.toISOString() ?? null,
     min_to_first_pick: mins(fb.createdAt, firstTo("reviewing")),
+    min_to_first_deploying: mins(fb.createdAt, firstTo("deploying")),
     min_to_first_done: mins(fb.createdAt, firstDone),
     clarify_rounds: fb.clarifyRounds,
     reopens,
@@ -305,8 +313,8 @@ export type ResearchRow = ReturnType<typeof summarize>;
 
 const CSV_COLS = [
   "feedback_id", "reporter", "reporter_role", "kind", "source", "scope", "ref_density", "consent_version", "excluded",
-  "assigned", "received", "status_now", "created_at", "first_picked_at", "first_awaiting_at", "first_done_at", "last_done_at",
-  "min_to_first_pick", "min_to_first_done", "clarify_rounds", "reopens", "rolled_back", "verify_result", "scope_violation",
+  "assigned", "received", "status_now", "handled_by", "created_at", "first_picked_at", "first_awaiting_at", "first_deploying_at", "first_done_at", "last_done_at",
+  "min_to_first_pick", "min_to_first_deploying", "min_to_first_done", "clarify_rounds", "reopens", "rolled_back", "verify_result", "scope_violation",
   "first_verdict", "first_verdict_at", "last_verdict", "min_done_to_first_verdict", "viewed_after_done", "agent_runs", "cost_usd",
   "model_requested", "model_run", "models_all_runs", "agent_version", "prompt_hash", "msgs_user", "msgs_ai_chat",
 ] as const satisfies readonly (keyof ResearchRow)[];

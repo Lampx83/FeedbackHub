@@ -50,6 +50,11 @@ Chính sách nằm ở `worker/research.mjs` (`DEFAULT_POLICIES`). Có thể ghi
 
 `received` của `explain-v1` chỉ được ghi khi thay đổi **thật sự được giao** (báo `done`). Dựng thử, kiểm chứng hoặc triển khai hỏng thì người gửi không nhận được lời giải thích nào. Việc người gửi **mở xem** luồng được ghi thành sự kiện `exposure` (widget gọi `POST /api/v1/feedback/{id}/seen`).
 
+## 3b. Hai điều kiện bắt buộc trước khi chạy thí nghiệm
+
+- **Worker phải đặt `branchRelease: "hold"`** khi giao kiểu `branch`. Theo mặc định cũ (`done`), worker đặt `done` ngay khi thay đổi mới nằm ở nhánh chờ duyệt, nên widget hỏi người gửi "đã lên hệ thống, có đúng ý không?" quá sớm và kết cục chính bị sai. Với `hold`, góp ý ở trạng thái `deploying` ("chờ phát hành", không quay lại hàng đợi). Người phụ trách merge, triển khai, rồi tự đặt `done` (trên bảng điều khiển, hoặc `hub_set_status` qua MCP). Chỉ lúc đó mới ghi `liveAt` và widget mới mời nghiệm thu. Tệp xuất có `first_deploying_at` và `min_to_first_deploying` để tách thời gian AI làm khỏi thời gian chờ phát hành.
+- **Khi Claude làm tay qua MCP**, `hub_get_feedback` hiện "Cách làm riêng cho góp ý này" theo nhánh, nên can thiệp vẫn tới được người làm. Tuy vậy, chỉ worker quan sát được điều kiện thực nhận (`received`). Cột `handled_by` (`worker` / `manual` / `mixed`) cho phép phân tích chính chỉ dùng các góp ý do worker xử lý.
+
 ## 4. Những gì được ghi
 
 | Nơi | Trường / sự kiện | Ý nghĩa |

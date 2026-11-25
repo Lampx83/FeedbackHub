@@ -159,6 +159,16 @@ try {
   const rle = await mcp.tool("hub_list_feedback", { project: slug, status: "done" });
   ok(/Không có góp ý/.test(text(rle)), "hub_list_feedback lọc status không có kết quả → thông báo rỗng");
 
+  // Nghiên cứu: góp ý thuộc nhánh can thiệp → MCP hiện cách làm của nhánh cho Claude làm tay (docs/RESEARCH.md)
+  await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: { enabled: true, consentVersion: "fh-research-v1", experiments: [
+    { key: "clarify-v1", arms: ["act_now", "ask_first"], weights: [0, 1], unit: "feedback", salt: "muoi-kiem-thu-mcp-012345" },
+  ] } } });
+  const fr = await call("POST", "/api/v1/feedback", { token: tok, body: { kind: "function", title: "Thêm nút xuất Excel thử", scope: "system" } });
+  const rr = await mcp.tool("hub_get_feedback", { id: fr.data.feedback.id });
+  const rrt = rr.content?.[0]?.text || "";
+  ok(rrt.includes("Cách làm riêng cho góp ý này") && rrt.includes("KHÔNG sửa mã") && rrt.includes(fr.data.feedback.id), "hub_get_feedback: hiện chính sách nhánh thí nghiệm cho Claude làm tay");
+  await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: null } });
+  await mcp.tool("hub_set_status", { id: fr.data.feedback.id, to: "rejected", note: "Góp ý kiểm thử" });
   const rg = await mcp.tool("hub_get_feedback", { id: id1 });
   const gt = text(rg);
   ok(!rg.isError && gt.includes("Câu 12 sai đáp án") && gt.includes("/quiz/12") && gt.includes("main > h2") && gt.includes("TRƯỚC: Huế"), "hub_get_feedback: tiêu đề, trang, phần tử, đề xuất sửa");

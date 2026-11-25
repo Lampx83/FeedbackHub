@@ -149,6 +149,8 @@ test("summarize: mốc từ nhật ký, mở lại, nghiệm thu đầu, mô hì
   assert.equal(r.msgs_ai_chat, 1);
   assert.equal(r.cost_usd, 1.2346);
   assert.equal(r.reporter, "alias123");
+  assert.equal(r.handled_by, "worker");
+  assert.equal(summarize(fb, [...events, ev("status", 50, "done", "done", "ai_manual")], messages, "a").handled_by, "mixed");
   assert.ok(!("title" in r) && !("body" in r) && !("reporterName" in r));
   const csv = toCsv([r]);
   assert.equal(csv.split("\n")[0].split(",")[0], "feedback_id");
