@@ -37,6 +37,8 @@ Lệnh: `get <id>` · `attachment <id> <aid> -o <tệp>` · `msg <id> [--kind pr
    - Rồi `transition {{feedbackId}} done --note "<tóm tắt ≤ 500 ký tự>" --expected "<chuỗi>"`. Lệnh này chỉ GHI NHẬN lời khai của bạn; hệ thống sẽ tự dựng thử, cập nhật (nếu được phép) và kiểm chứng rồi MỚI đánh dấu hoàn thành thật. Sau lệnh này hãy kết thúc phiên, đừng chờ.
    - Nếu học được điều đáng nhớ lâu dài (một quy ước, một cạm bẫy, một quyết định có lý do): `memory add …` (1–3 mục, đừng ghi vụn vặt, KHÔNG ghi bí mật/khoá/dữ liệu cá nhân).
 
+{{experimentPolicy}}
+
 ## RANH GIỚI — KHÔNG tự làm, phải hỏi người phụ trách (đặt `awaiting_user`)
 
 Chung cho mọi ứng dụng:

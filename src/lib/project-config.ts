@@ -1,5 +1,6 @@
 import type { Project } from "@prisma/client";
 import { DEFAULT_TYPES, type TypeDef } from "./status";
+import { parseResearch, publicResearch } from "./research";
 import { parseTheme } from "./theme";
 
 export type Features = {
@@ -76,5 +77,7 @@ export function publicConfig(p: Project) {
     types: projectTypes(p),
     features: projectFeatures(p),
     theme: theme.ok ? theme.value : {},
+    /** Chỉ thông báo đồng ý nghiên cứu (phiên bản, liên kết); KHÔNG lộ thí nghiệm/nhánh/muối. null = không bật. */
+    research: publicResearch(parseResearch(p.research)),
   };
 }

@@ -9,6 +9,7 @@ import type { Feedback, Prisma, Project } from "@prisma/client";
 import { decrypt, hmacHex } from "./crypto";
 import type { HubUser } from "./auth-user";
 import { prisma } from "./prisma";
+import { researchEvent, researchForNew } from "./research-db";
 import { OPEN_STATUSES, type Actor, type Status } from "./status";
 
 export const norm = (s: string | null | undefined) =>
@@ -107,9 +108,24 @@ export async function createFeedback(project: Project, reporter: Reporter, input
       },
     },
   });
+  // Nghiên cứu: phân nhánh thí nghiệm (nếu dự án bật). Phải có id nên làm sau khi tạo; lỗi ở đây không làm hỏng việc gửi.
+  let out: Feedback = fb;
+  if (fb.source !== "system" && fb.source !== "import") {
+    const research = await researchForNew(project, { feedbackId: fb.id, reporterId: fb.reporterId, reporterRole: fb.reporterRole, kind: fb.kind });
+    if (research) {
+      out = await prisma.feedback
+        .update({ where: { id: fb.id }, data: { research: research as unknown as Prisma.InputJsonValue } })
+        .catch(() => fb);
+      await researchEvent(fb.id, "assigned", "system", {
+        consentVersion: research.consentVersion,
+        assigned: research.assigned,
+        excluded: research.excluded ?? null,
+      });
+    }
+  }
   // Báo cho người phụ trách (email/webhook theo cấu hình dự án). Máy tự lập (source=system|import) thì không báo.
-  if (fb.source !== "system" && fb.source !== "import") notifyExternal(project, fb, "new");
-  return fb;
+  if (fb.source !== "system" && fb.source !== "import") notifyExternal(project, out, "new");
+  return out;
 }
 
 /** Trường máy được phép đặt kèm khi chuyển trạng thái. */
@@ -125,6 +141,10 @@ export type MachineFields = {
   clearStop?: boolean;
   userVerdict?: "accepted" | "rejected";
   planApproval?: "requested" | "approved";
+  /** Mô hình THẬT đã chạy, phiên bản agent, băm prompt của lượt vừa xong (nghiên cứu; do worker đọc từ đầu ra agent). */
+  aiModelRun?: string | null;
+  agentVersion?: string | null;
+  promptHash?: string | null;
 };
 
 export async function transition(
@@ -155,7 +175,16 @@ export async function transition(
     ...(f.clearStop ? { stopRequestedAt: null } : {}),
     ...(f.userVerdict ? { userVerdict: f.userVerdict, userVerdictAt: now } : {}),
     ...(f.planApproval ? { planApproval: f.planApproval } : {}),
-    events: { create: { kind: "status", fromStatus: fb.status, toStatus: to, actor: opts.actor } },
+    ...(f.aiModelRun !== undefined ? { aiModelRun: f.aiModelRun?.slice(0, 120) ?? null } : {}),
+    ...(f.agentVersion !== undefined ? { agentVersion: f.agentVersion?.slice(0, 120) ?? null } : {}),
+    ...(f.promptHash !== undefined ? { promptHash: f.promptHash?.slice(0, 80) ?? null } : {}),
+    events: {
+      create: [
+        { kind: "status", fromStatus: fb.status, toStatus: to, actor: opts.actor },
+        // Nghiệm thu là kết cục chính của nghiên cứu: luôn có một sự kiện riêng (kể cả khi trạng thái đổi theo).
+        ...(f.userVerdict ? [{ kind: "verdict", actor: opts.actor, detail: { verdict: f.userVerdict, fromStatus: fb.status } }] : []),
+      ],
+    },
     ...(opts.message
       ? {
           messages: {
@@ -252,6 +281,8 @@ export const canSeeFeedback = (fb: Feedback, project: Project, user: HubUser | n
 const INTERNAL_FIELDS = [
   "approvedBy", "claimedBy", "claimedAt", "costUsd", "agentRuns", "scopeViolation", "rolledBack",
   "reporterEmail", "stopRequestedAt",
+  // Nghiên cứu: người gửi không được biết mình ở nhánh nào (biết thì đổi hành vi, hỏng phép so sánh).
+  "research", "aiModelRun", "agentVersion", "promptHash",
 ] as const;
 
 /** Bỏ các trường vận hành nội bộ (chi phí, ai đang giữ việc, email…) trước khi trả cho người gửi thường. */

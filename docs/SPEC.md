@@ -39,7 +39,8 @@ Lược đồ đầy đủ ở [`prisma/schema.prisma`](../prisma/schema.prisma)
 | `Feedback` | Một góp ý. Trường lõi + ngữ cảnh + đo lường + kiểm chứng (mục 2.1). |
 | `Message` | Luồng trao đổi của góp ý: `role` (`user`/`admin`/`ai`), `kind` (`chat`/`progress`/`system`). |
 | `Attachment` | Tệp đính kèm (lưu trên đĩa, `HUB_DATA_DIR`). |
-| `Event` | Nhật ký sự kiện (`created`, `status`, `webhook_fail`) kèm `actor`. Nguồn để tính mọi chỉ số. |
+| `Event` | Nhật ký sự kiện (`created`, `status`, `webhook_fail`, `approval`; nghiên cứu: `assigned`, `received`, `exposure`, `verdict`, `run`) kèm `actor`. Nguồn để tính mọi chỉ số. |
+| `ResearchOptOut` | Người gửi đã từ chối dùng dữ liệu cho nghiên cứu ([RESEARCH.md](RESEARCH.md)). |
 | `ApiKey` | Khoá cho máy: `worker` (gắn một dự án) hoặc `operator` (mọi dự án). Chỉ lưu băm SHA-256. |
 | `Memory` | Trí nhớ của worker giữa các lượt chạy (quyết định, quy ước, cạm bẫy). |
 | `AdminUser` | Người đăng nhập bảng điều khiển của hub. |
@@ -87,6 +88,8 @@ Hub **không có bảng người dùng cuối**: danh tính người gửi do �
 | `verifyResult` (`pass`/`fail`/`skipped`) và `verifiedAt` | Do **script worker** đặt, không do AI tự đặt. |
 | `scopeViolation` | Ghi nếu lượt chạy đụng tệp ngoài phạm vi cho phép. |
 | `userVerdict` (`accepted`/`rejected`) và `userVerdictAt` | Phán quyết của **người gửi** sau khi thay đổi lên thật. Chỉ người gửi đặt được; **máy không có quyền đặt** (API từ chối trường này), vì máy tự điền là nguỵ tạo bằng chứng. |
+
+**Nghiên cứu** ([RESEARCH.md](RESEARCH.md)): `research` (`consentVersion`, `assigned` do hub phân lúc tạo, `received` = điều kiện người gửi THỰC NHẬN) · `aiModelRun` (mô hình thật đã chạy, khác `aiModel` được yêu cầu) · `agentVersion` · `promptHash`. Không trả cho người gửi thường. Mỗi lần nghiệm thu ghi sự kiện `verdict`.
 
 **Chạy bằng AI**: `planApproval` (`requested`/`approved`) · `aiProvider` · `aiModel` (phải nằm trong danh sách mô hình của dự án) · `stopRequestedAt` (người gửi bấm "Dừng") · `claimedBy` và `claimedAt` (ai đang giữ việc).
 

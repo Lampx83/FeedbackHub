@@ -127,7 +127,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   // Không đổi trạng thái: chỉ nhắn tin và/hoặc nghiệm thu "đúng ý".
   if (v.userVerdict) {
-    await prisma.feedback.update({ where: { id }, data: { userVerdict: v.userVerdict, userVerdictAt: new Date() } });
+    await prisma.feedback.update({
+      where: { id },
+      data: {
+        userVerdict: v.userVerdict,
+        userVerdictAt: new Date(),
+        // Trước đây nghiệm thu "đúng ý" không để lại sự kiện nào — kết cục chính của nghiên cứu phải nằm trong nhật ký.
+        events: { create: { kind: "verdict", actor: "human", detail: { verdict: v.userVerdict, fromStatus: fb.status } } },
+      },
+    });
   }
   if (message) {
     await addMessage(project, fb, { role, authorName: user.name, body: message });

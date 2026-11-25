@@ -124,6 +124,11 @@
     stop_yes: "Dừng",
     stop_no: "Không dừng",
     verdict_q: "Thay đổi đã lên hệ thống. Có đúng ý bạn không?",
+    research_note: "Góp ý và kết quả xử lý được dùng ở dạng ẩn danh để nghiên cứu cải tiến hệ thống.",
+    research_more: "Tìm hiểu",
+    research_out: "Không tham gia",
+    research_in: "Tham gia lại",
+    research_out_done: "Đã ghi nhận: dữ liệu của bạn sẽ không dùng cho nghiên cứu. Góp ý vẫn được xử lý như thường.",
     verdict_yes: "Đúng ý rồi",
     verdict_no: "Chưa đúng — làm lại",
     verdict_ok: "Bạn đã xác nhận đúng ý.",
@@ -239,6 +244,11 @@
     stop_yes: "Stop",
     stop_no: "Keep going",
     verdict_q: "The change is live. Is it what you wanted?",
+    research_note: "Feedback and how it was handled are used anonymously for research to improve the system.",
+    research_more: "Learn more",
+    research_out: "Opt out",
+    research_in: "Opt back in",
+    research_out_done: "Noted: your data will not be used for research. Your feedback is still handled as usual.",
     verdict_yes: "Yes, that is right",
     verdict_no: "Not right — redo",
     verdict_ok: "You confirmed it is right.",
@@ -1008,6 +1018,38 @@
     F.dup = h("div", { class: "warn", hidden: true });
     form.appendChild(F.dup);
 
+    // Thông báo nghiên cứu (điều khoản nghiên cứu, điều 6): chỉ khi dự án bật và người dùng đã đăng nhập.
+    if (cfg.research && !anon) {
+      var rs = { optedOut: null, busy: false };
+      var rsBtn = h("button", { type: "button", class: "btn sm", hidden: true });
+      var rsMsg = h("span", { class: "meta" });
+      var rsPaint = function () {
+        rsBtn.hidden = rs.optedOut === null;
+        rsBtn.disabled = rs.busy;
+        rsBtn.textContent = rs.optedOut ? t("research_in") : t("research_out");
+      };
+      rsBtn.addEventListener("click", guard(function () {
+        rs.busy = true; rsPaint();
+        api("POST", "/research", { json: { optOut: !rs.optedOut } }).then(function (r) {
+          rs.busy = false;
+          if (r.ok && r.data) { rs.optedOut = !!r.data.optedOut; rsMsg.textContent = rs.optedOut ? t("research_out_done") : ""; }
+          rsPaint();
+        });
+      }));
+      var note = h("div", { class: "meta", style: "font-size:12px;margin-top:6px" }, [t("research_note"), " "]);
+      if (typeof cfg.research.noticeUrl === "string" && /^https:\/\//.test(cfg.research.noticeUrl)) {
+        note.appendChild(h("a", { href: cfg.research.noticeUrl, target: "_blank", rel: "noopener noreferrer", text: t("research_more") }));
+        note.appendChild(document.createTextNode(" "));
+      }
+      note.appendChild(rsBtn);
+      note.appendChild(document.createTextNode(" "));
+      note.appendChild(rsMsg);
+      form.appendChild(note);
+      api("GET", "/research").then(function (r) {
+        if (r.ok && r.data && r.data.enabled) { rs.optedOut = !!r.data.optedOut; rsPaint(); }
+      });
+    }
+
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       guard(function () { submit(false); })();
@@ -1452,6 +1494,8 @@
           atts = r.data.attachments || [];
           paintAtts();
           paintTimeline();
+          // Nghiên cứu: người gửi đã THỰC SỰ thấy luồng (lời hỏi lại/giải thích của AI). Hub tự bỏ lần ghi lặp.
+          if (cfg.research && !anon) api("POST", "/feedback/" + encodeURIComponent(id) + "/seen");
         });
       }
       function act(payload) {

@@ -119,12 +119,29 @@ model Project {
   webhookUrl   String?
   workerSeenAt DateTime?
 
+  /// Cấu hình nghiên cứu (KHÔNG công khai cho widget, trừ thông báo đồng ý): { enabled, consentVersion, noticeUrl,
+  /// excludeRoles, experiments: [{ key, arms, weights?, kinds?, unit, salt, startAt?, endAt? }] }. Xem lib/research.ts.
+  research Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   feedback Feedback[]
   keys     ApiKey[]
   memories Memory[]
+  optOuts  ResearchOptOut[]
+}
+
+/// Người gửi đề nghị không dùng dữ liệu của mình cho nghiên cứu (điều 6 của điều khoản nghiên cứu). Góp ý của họ vẫn
+/// được xử lý như thường, chỉ không được phân nhánh thực nghiệm và bị loại khỏi tệp xuất nghiên cứu.
+model ResearchOptOut {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reporterId String
+  createdAt  DateTime @default(now())
+
+  @@unique([projectId, reporterId])
 }
 
 /// Khoá cho máy: worker (gắn một dự án) hoặc operator (mọi dự án — dùng cho Claude/MCP/CLI).
@@ -217,6 +234,16 @@ model Feedback {
   claimedBy       String?
   claimedAt       DateTime?
 
+  // ── Nghiên cứu (chỉ thêm; xem docs/RESEARCH.md) ──────────────────────────────────────
+  /// { consentVersion, optedOut, assigned: { <key>: <arm> }, received: { <key>: { arm, how, at } } }.
+  /// `assigned` do hub đặt lúc tạo (máy không đặt được); `received` = điều kiện người dùng THỰC NHẬN.
+  research        Json?
+  /// Mô hình THẬT đã chạy ở lượt gần nhất (đọc từ đầu ra của agent), khác `aiModel` là mô hình được yêu cầu.
+  aiModelRun      String?
+  /// Phiên bản CLI của agent và băm mẫu prompt ở lượt gần nhất — để biết số liệu sinh ra từ cấu hình nào.
+  agentVersion    String?
+  promptHash      String?
+
   votes     Int      @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -265,7 +292,7 @@ model Event {
   id         String   @id @default(cuid())
   feedbackId String
   feedback   Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
-  /// created | status | webhook_fail
+  /// created | status | webhook_fail | approval | assigned | received | exposure | verdict | run
   kind       String
   fromStatus String?
   toStatus   String?

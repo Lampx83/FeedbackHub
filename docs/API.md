@@ -94,6 +94,12 @@ Phải có **ít nhất một** trường:
 | `stop` (`true`) | người gửi, quản trị | Dừng. `409` nếu không còn `pending`/`reviewing` |
 | `status` | **chỉ quản trị dự án** | `pending`\|`reviewing`\|`awaiting_user`\|`done`\|`rejected` (không có `deploying`) |
 
+### `POST /feedback/{id}/seen` — người gửi đã mở xem (nghiên cứu)
+Widget gọi khi hiện luồng trao đổi. Chỉ ghi sự kiện `exposure` khi dự án bật nghiên cứu, người gọi chính là người gửi, và trạng thái/tin mới nhất đã đổi kể từ lần ghi trước. Luôn trả `{ ok: true, recorded }`. Xem [RESEARCH.md](RESEARCH.md).
+
+### `GET /research` · `POST /research { optOut }` — tham gia nghiên cứu
+`GET` → `{ enabled, consentVersion, noticeUrl, optedOut }` (hoặc `{ enabled: false }`). `POST { "optOut": true|false }` từ chối / tham gia lại; góp ý vẫn được xử lý như thường.
+
 ### `POST /feedback/{id}/attachments` — đính kèm tệp
 
 `multipart/form-data`, trường `file`. ≤ 10 MB, ≤ 12 tệp/góp ý; loại không được phép ⇒ `415`.
@@ -159,7 +165,7 @@ Sửa/xoá một tin **do máy ghi** (`role` `ai` hoặc `system`) — để b�
   "message": { "role": "ai", "kind": "chat", "body": "Đã đổi đáp án câu 12 thành Hà Nội." },
   "fields": { "expectedString": "Hà Nội", "verifyResult": "pass", "addCostUsd": 0.5, "addAgentRuns": 1 } }
 ```
-`to`: bất kỳ trong sáu trạng thái. `fields` (đều tuỳ chọn): `expectedString`, `verifyResult` (`pass`\|`fail`\|`skipped`), `scopeViolation`, `rolledBack`, `codeDoneAt`, `addCostUsd`, `addAgentRuns`, `clearStop`. **Cố ý không có** `userVerdict` và `planApproval` — phán quyết của người, máy không đặt được (trường lạ bị bỏ qua).
+`to`: bất kỳ trong sáu trạng thái. `fields` (đều tuỳ chọn): `expectedString`, `verifyResult` (`pass`\|`fail`\|`skipped`), `scopeViolation`, `rolledBack`, `codeDoneAt`, `addCostUsd`, `addAgentRuns`, `clearStop`, `aiModelRun` (mô hình THẬT đã chạy), `agentVersion`, `promptHash`. `research` (tuỳ chọn, [RESEARCH.md](RESEARCH.md)): `run` (số liệu một lượt chạy → sự kiện `run`) và `received: [{ key, arm, how }]` (điều kiện thực nhận; chỉ cho thí nghiệm góp ý đã được phân, giữ lần đầu). Ghi nhận sai → `400` kèm `transitioned: true` (trạng thái VẪN đã đổi). Máy không đổi được nhánh đã phân. **Cố ý không có** `userVerdict` và `planApproval` — phán quyết của người, máy không đặt được (trường lạ bị bỏ qua).
 
 ### `POST /machine/feedback/{id}/attachments` · `GET /machine/feedback/{id}/attachments/{aid}`
 Đính kèm tệp (multipart `file`) và tải tệp. AI **phải đọc** tệp đính kèm trước khi làm.
@@ -206,6 +212,8 @@ Dự án không được gán trả **404** (như không tồn tại). Danh sác
 | `GET /api/admin/stats?days=30&project=<slug>` | Số liệu cho **Tổng quan** (`days` 7–180): `kpi` (đang mở, chờ người gửi, lỗi đang mở, mới tạo so kỳ trước, đã xong, thời gian xử lý trung bình, chờ duyệt), `series` theo ngày (giờ Việt Nam), `byStatus`, `byKind`, `byProject`, `attention`, `recent`. Luôn ràng theo dự án được phép; câu hỏi thuần không tính vào việc đang mở |
 | `GET /api/admin/notifications` · `POST …/notifications/seen` | Chuông thông báo: góp ý mới + trả lời của người gửi (30 ngày), kèm số chưa đọc; `seen` đánh dấu đã đọc cho tài khoản |
 | `GET/POST/DELETE /api/admin/push` | Thông báo đẩy của trình duyệt (Web Push, VAPID). `GET` → `{ enabled, publicKey, devices }`; `POST { endpoint, keys: {p256dh, auth} }` đăng ký thiết bị, `DELETE { endpoint }` huỷ (chỉ phiên đăng nhập; không dùng token cá nhân). Chỉ nhận endpoint HTTPS của dịch vụ đẩy trình duyệt đã biết (chống SSRF). Khi có góp ý mới/trả lời, hub đẩy tới mọi thiết bị của tài khoản **còn quyền** với dự án (kiểm lúc gửi), theo `notify.on` của dự án. `503` nếu máy chủ chưa có khoá VAPID |
+| `GET/PUT /api/admin/projects/{slug}/research` | Chỉ quản trị toàn hub. Cấu hình nghiên cứu `{ research: {enabled, consentVersion, noticeUrl, excludeRoles, experiments[]} \| null }`; thí nghiệm khai sai → 400 ([RESEARCH.md](RESEARCH.md)) |
+| `GET /api/admin/research/export?project=<slug>&format=csv\|json&from=&to=&all=1` | Chỉ quản trị toàn hub. Một dòng/góp ý, không nội dung/tên/email, người gửi là bí danh HMAC; loại người đã từ chối, `excludeRoles`, góp ý nhập/hệ thống |
 | `POST /api/admin/projects/{slug}/notify-test` | Gửi thử email/webhook theo cấu hình thông báo của dự án (`manager`; 6 lần/5 phút) |
 
 `PATCH /api/admin/projects/{slug}` nhận (đều tuỳ chọn): `name`, `allowedOrigins` (URL hoặc `"*"`), `submitRoles`, `adminRoles`, `anonymousSubmit`, `mode`, `deliver`, `types`, `features` (gồm `screenshot`: `off` | `optional` | `default` — ảnh chụp trang kèm góp ý; `textSelection`: bật bong bóng "Góp ý đoạn này" khi bôi đen chữ; `selectionScope`: bộ chọn CSS giới hạn vùng bôi đen, ≤ 200 ký tự, không chứa `<` `>`; `requireApproval`: bật cổng duyệt cho khoá AI; `autoApproveRoles`: các `role` (≤ 20) được tự duyệt ngay khi gửi, chỉ có tác dụng khi `requireApproval` bật; `hidePaths`: tối đa 30 tiền tố đường dẫn bắt đầu bằng `/` mà widget ẩn mọi lối vào), `theme`, `webhookUrl` (webhook ký HMAC cũ; địa chỉ nội bộ chỉ quản trị toàn hub đặt được), `notify` (`{ on: "all"|"bugs"|"off", emails: [≤10], webhookUrl: https công cộng | null }` — thông báo khi có góp ý mới/trả lời; webhook nhận `text`, `content` cho Slack/Mattermost/Teams/Discord và các trường có cấu trúc). Email cần `HUB_SMTP_URL` ở máy chủ. `theme` được kiểm nghiêm ([THEMING.md](THEMING.md)); phản hồi kèm `warnings` nếu tương phản màu dưới 4,5:1.

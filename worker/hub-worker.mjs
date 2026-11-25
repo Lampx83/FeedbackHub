@@ -22,6 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_POLICIES, parseRunOutput, parseVersion, policyText, promptHash, receivedForRun } from "./research.mjs";
 import { parseArgs } from "node:util";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +63,8 @@ function loadConfig() {
     allowedPaths: null, protectedPaths: [],
     boundaries: null, promptFile: null,
     verify: null,
+    /** Nghiên cứu: ghi đè chính sách nhánh { "<thí nghiệm>": { "<nhánh>": "<đoạn prompt>" } }. Xem docs/RESEARCH.md. */
+    research: { policies: null },
     pathPrepend: [],
     lockDir: "~/.feedback-hub-worker", lockStaleMin: 50,
     keyFile: null,
@@ -254,18 +257,25 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 /** Trường máy dồn lại để gắn vào lần chuyển trạng thái ĐẦU TIÊN sau lượt agent (chi phí, phạm vi…). */
 let pendingFields = {};
 const takeFields = (extra = {}) => { const f = { ...pendingFields, ...extra }; pendingFields = {}; return f; };
+/** Dữ liệu nghiên cứu của lượt vừa chạy (run + received), gắn vào lần báo ĐẦU TIÊN sau lượt agent như pendingFields. */
+let pendingResearch = null;
 
-async function report(id, to, { note, message, fields } = {}) {
+async function report(id, to, { note, message, fields, received } = {}) {
   const f = takeFields(fields);
+  const research = pendingResearch || received?.length ? { ...(pendingResearch || {}), ...(received?.length ? { received: [...(pendingResearch?.received || []), ...received] } : {}) } : null;
+  pendingResearch = null;
   const body = {
     to,
     ...(note ? { note: note.slice(0, 500) } : {}),
     ...(message ? { message: { role: "ai", kind: message.kind || "chat", ...(message.kind === "system" ? { authorName: "Hệ thống" } : {}), body: message.body } } : {}),
     ...(Object.keys(f).length ? { fields: f } : {}),
+    ...(research ? { research } : {}),
   };
   try {
     const r = await hubApi("POST", `/api/v1/machine/feedback/${id}/transition`, body);
-    if (!r.ok) { log(`LỖI báo ${to} cho ${id}: HTTP ${r.status} ${JSON.stringify(r.data)}`); pendingFields = { ...f, ...pendingFields }; }
+    // Trạng thái đã đổi nhưng ghi nhận nghiên cứu bị từ chối: ghi nhật ký, KHÔNG gửi lại (tránh ghi trùng lượt chạy).
+    if (!r.ok && r.data?.transitioned) { log(`CẢNH BÁO nghiên cứu cho ${id}: ${r.data.error}`); return true; }
+    if (!r.ok) { log(`LỖI báo ${to} cho ${id}: HTTP ${r.status} ${JSON.stringify(r.data)}`); pendingFields = { ...f, ...pendingFields }; if (research) pendingResearch = research; }
     return r.ok;
   } catch (e) {
     log(`LỖI báo ${to} cho ${id}: ${e.message}`);
@@ -346,10 +356,14 @@ async function deployAndCheck(id) {
 }
 
 // ── Prompt cho agent ────────────────────────────────────────────────────────────────────────
-function buildPrompt(item, project, base) {
+function buildPrompt(item, project, base, research = null) {
   const tpl = fs.readFileSync(cfg.promptFile || path.join(HERE, "prompt.vi.md"), "utf8");
   const boundaries = [].concat(cfg.boundaries || []).join("\n\n").trim();
+  // Nghiên cứu: chính sách của nhánh hub đã phân cho góp ý này (đối chứng = chuỗi rỗng = hành vi cũ).
+  const pol = policyText(research?.assigned, cfg.research?.policies || DEFAULT_POLICIES);
+  const policy = pol.text.replaceAll("{{feedbackId}}", item.id);
   const vars = {
+    experimentPolicy: policy ? `## Cách làm riêng cho góp ý này\n\n${policy}` : "",
     projectName: project.name || cfg.project,
     projectSlug: cfg.project,
     feedbackId: item.id,
@@ -360,11 +374,14 @@ function buildPrompt(item, project, base) {
     allowedPaths: cfg.allowedPaths?.length ? cfg.allowedPaths.map((p) => `\`${p}\``).join(", ") : "mọi tệp trong kho mã, trừ tệp bí mật",
     boundaries: boundaries || "(Ứng dụng này không nêu thêm ranh giới riêng ngoài các điều chung ở trên.)",
   };
-  return tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => {
+  const text = tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => {
     if (k in vars) return vars[k];
     log(`CẢNH BÁO: prompt có placeholder lạ ${m} — để trống.`);
     return "";
   });
+  // Mẫu prompt riêng (promptFile) không có chỗ chèn chính sách → nối vào cuối để can thiệp vẫn tới được agent.
+  const withPolicy = policy && !tpl.includes("{{experimentPolicy}}") ? `${text}\n\n${vars.experimentPolicy}\n` : text;
+  return { text: withPolicy, hash: promptHash(tpl, policy), applied: pol.applied };
 }
 
 function loadEnvFile(file) {
@@ -436,16 +453,13 @@ async function runAgent({ item, agent, env, prompt, model, base }) {
   currentChild = null;
 
   let cost = 0, resultText = "", isError = false;
-  try {
-    const j = JSON.parse(out.trim().split("\n").filter(Boolean).pop() || "{}");
-    cost = Number(j.total_cost_usd) || 0;
-    resultText = String(j.result ?? "");
-    isError = !!j.is_error;
-  } catch { resultText = out.slice(-2000); }
+  const usage = parseRunOutput(out);
+  if (usage.ok) { cost = usage.costUsd; resultText = usage.result; isError = usage.isError; }
+  else resultText = out.slice(-2000);
   try { fs.appendFileSync(logFile(), `${resultText}\n`); } catch {}
   let declared = null;
   try { declared = JSON.parse(fs.readFileSync(resultFile, "utf8")); } catch {}
-  return { code, spawnErr, timedOut, stopped, cost, isError, declared, resultText, base };
+  return { code, spawnErr, timedOut, stopped, cost, isError, declared, resultText, base, usage };
 }
 
 // ── Một lượt ────────────────────────────────────────────────────────────────────────────────
@@ -524,16 +538,57 @@ async function runOnce() {
   log(`Mốc lùi ${prev}, nhánh gốc ${base}.`);
 
   await say(id, "Trợ lý đã nhận việc này và đang đọc kỹ yêu cầu của bạn.", "progress");
-  const prompt = buildPrompt(item, { name: q.data.project?.name || cfg.project }, base);
+  // Đọc lại góp ý đầy đủ để biết nhánh thí nghiệm (hub phân lúc tạo); lỗi đọc → hành vi cũ, không chặn việc.
+  const full = await getFeedback(id).catch(() => null);
+  const built = buildPrompt(item, { name: q.data.project?.name || cfg.project }, base, full?.research || null);
+  if (Object.keys(built.applied).length) log(`Nghiên cứu: áp chính sách ${JSON.stringify(built.applied)}.`);
 
-  const run = await runAgent({ item, agent, env, prompt, model, base });
-  log(`Agent kết thúc (mã ${run.code}${run.timedOut ? ", QUÁ HẠN" : ""}${run.stopped ? ", BỊ DỪNG" : ""}); chi phí ${run.cost} USD.`);
-  pendingFields = { addCostUsd: Math.min(1000, run.cost), addAgentRuns: 1 };
+  const runStartedAt = new Date(Date.now() - 1000);
+  const run = await runAgent({ item, agent, env, prompt: built.text, model, base });
+  log(`Agent kết thúc (mã ${run.code}${run.timedOut ? ", QUÁ HẠN" : ""}${run.stopped ? ", BỊ DỪNG" : ""}); chi phí ${run.cost} USD${run.usage.models.length ? `, mô hình thật ${run.usage.models.join("+")}` : ""}.`);
+  const version = agentVersion(agent.cmd);
+  pendingFields = {
+    addCostUsd: Math.min(1000, run.cost), addAgentRuns: 1,
+    aiModelRun: run.usage.models[0] || null, agentVersion: version, promptHash: built.hash,
+  };
+  pendingResearch = {
+    run: {
+      models: run.usage.models, agentVersion: version, promptHash: built.hash,
+      ...(run.usage.durationMs !== undefined ? { durationMs: run.usage.durationMs } : {}),
+      ...(run.usage.numTurns !== undefined ? { numTurns: run.usage.numTurns } : {}),
+      ...(run.usage.inputTokens !== undefined ? { inputTokens: run.usage.inputTokens } : {}),
+      ...(run.usage.outputTokens !== undefined ? { outputTokens: run.usage.outputTokens } : {}),
+      ...(run.usage.cacheReadTokens !== undefined ? { cacheReadTokens: run.usage.cacheReadTokens } : {}),
+      costUsd: Math.min(1000, run.cost),
+      exit: run.spawnErr ? "spawn_error" : run.timedOut ? "timeout" : run.stopped ? "stopped" : run.code === 0 && !run.isError ? "ok" : "error",
+      committed: head() !== prev,
+      policy: built.applied,
+    },
+  };
 
-  return afterAgent({ id, prev, base, dirtyBefore, run });
+  return afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt });
 }
 
-async function afterAgent({ id, prev, base, dirtyBefore, run }) {
+/** Phiên bản CLI của agent (một lần mỗi tiến trình). Không lấy được → null, không chặn việc. */
+let cachedVersion;
+function agentVersion(cmd) {
+  if (cachedVersion !== undefined) return cachedVersion;
+  try {
+    const r = spawnSync(cmd, ["--version"], { encoding: "utf8", timeout: 10_000, env: childEnv() });
+    cachedVersion = r.status === 0 ? parseVersion(r.stdout) : null;
+  } catch { cachedVersion = null; }
+  return cachedVersion;
+}
+
+/** Ghi điều kiện THỰC NHẬN (quan sát từ hành vi, không từ lời agent) vào gói nghiên cứu sắp gửi. */
+function noteReceived(fb, runStartedAt, { hasCommit, delivered }) {
+  const rec = receivedForRun({ fb, runStartedAt, hasCommit, delivered });
+  if (!rec.length) return;
+  log(`Nghiên cứu: thực nhận ${JSON.stringify(rec)}.`);
+  pendingResearch = { ...(pendingResearch || {}), received: [...(pendingResearch?.received || []), ...rec] };
+}
+
+async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new Date(0) }) {
   // ── Kiểm phạm vi (phát hiện SAU, vì không ngăn trước được khi agent chạy ở chế độ bỏ qua quyền) ──
   const newSha = head();
   const onBase = curBranch() === base;
@@ -560,6 +615,8 @@ async function afterAgent({ id, prev, base, dirtyBefore, run }) {
   let fb = null;
   try { fb = await getFeedback(id); } catch {}
   const stopped = run.stopped || (fb?.stopRequestedAt && fb.status === "reviewing");
+  // Thí nghiệm hỏi lại: xét hành vi lượt đầu. Bị dừng thì không ai nhận được điều kiện nào → không ghi.
+  if (fb && !stopped) noteReceived(fb, runStartedAt, { hasCommit, delivered: false });
   if (stopped) {
     shelveDirty("dung", dirtyBefore);
     if (hasCommit) preserve(id, "-dung", newSha);
@@ -623,10 +680,13 @@ async function afterAgent({ id, prev, base, dirtyBefore, run }) {
   }
   shelveDirty("du", dirtyBefore);
   fb = (await getFeedback(id).catch(() => null)) || fb;
-  return deliver({ id, prev, base, newSha, fb, declared: run.declared });
+  // Thí nghiệm giải thích: phân loại tin AI đã gửi; CHỈ gửi kèm khi thay đổi thật sự được giao (báo "done") —
+  // dựng thử/kiểm chứng/triển khai hỏng thì người gửi không nhận được lời giải thích nào cả.
+  const explainReceived = fb ? receivedForRun({ fb, runStartedAt, hasCommit, delivered: true }).filter((r) => r.key === "explain-v1") : [];
+  return deliver({ id, prev, base, newSha, fb, declared: run.declared, explainReceived });
 }
 
-async function deliver({ id, prev, base, newSha, fb, declared }) {
+async function deliver({ id, prev, base, newSha, fb, declared, explainReceived = [] }) {
   const expected = fb?.expectedString || declared?.expected || null;
   const agentNote = declared?.note || fb?.adminNote || "";
   let level = "branch";
@@ -674,6 +734,7 @@ async function deliver({ id, prev, base, newSha, fb, declared }) {
       note: `Chờ duyệt nhánh ${br}. ${agentNote}`,
       message: { body: "Bản sửa đã làm xong và đang chờ người phụ trách duyệt trước khi áp dụng lên hệ thống. Bạn sẽ được báo khi thay đổi thật sự lên." },
       fields: { codeDoneAt: new Date().toISOString(), verifyResult: verify, ...(expected ? { expectedString: expected } : {}) },
+      received: explainReceived,
     });
     log(`✓ ${id}: xong, chờ duyệt nhánh ${br}${ok ? "" : " (NHƯNG báo hub thất bại)"}.`);
     return 0;
@@ -708,7 +769,7 @@ async function deliver({ id, prev, base, newSha, fb, declared }) {
       return 0;
     }
     await say(id, "Thay đổi đã được cập nhật lên hệ thống. Bạn tải lại trang bằng Ctrl+Shift+R (hoặc Cmd+Shift+R trên máy Mac) để nhìn thấy kết quả.");
-    await report(id, "done", { note: agentNote || "Đã cập nhật lên hệ thống.", fields: { verifyResult: verify } });
+    await report(id, "done", { note: agentNote || "Đã cập nhật lên hệ thống.", fields: { verifyResult: verify }, received: explainReceived });
     return 0;
   }
 
