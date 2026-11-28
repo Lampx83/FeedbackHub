@@ -50,15 +50,15 @@ model AdminUser {
   createdAt    DateTime @default(now())
 
   /// Quản trị toàn hub (mọi dự án, tài khoản, khoá operator). Mặc định true để tài khoản có sẵn giữ nguyên quyền.
-  superAdmin         Boolean         @default(true)
+  superAdmin         Boolean            @default(true)
   /// Bị khoá: không đăng nhập được, phiên đang mở mất hiệu lực ngay.
-  disabled           Boolean         @default(false)
+  disabled           Boolean            @default(false)
   /// Phiên (JWT) cấp trước mốc này bị từ chối — đặt khi đổi/đặt lại mật khẩu để đăng xuất mọi nơi.
   sessionsValidAfter DateTime?
   /// Lần cuối bấm "đã đọc" ở chuông thông báo; góp ý/trả lời mới hơn mốc này là chưa đọc.
-  notifSeenAt DateTime?
-  tokens      AdminToken[]
-  pushSubs    PushSubscription[]
+  notifSeenAt        DateTime?
+  tokens             AdminToken[]
+  pushSubs           PushSubscription[]
   memberships        ProjectMember[]
 }
 
@@ -86,7 +86,7 @@ model Project {
   name    String
   members ProjectMember[]
   /// Thông báo ra ngoài khi có góp ý mới: { emails: string[], webhookUrl: string|null, on: "all"|"bugs"|"off" }.
-  notify Json?
+  notify  Json?
 
   /// Khoá ký token người dùng (HS256), mã hoá AES-GCM bằng HUB_ENCRYPTION_KEY. Ứng dụng chủ
   /// giữ bản gốc để ký; hub cần bản gốc để kiểm chữ ký nên không thể chỉ lưu băm.
@@ -218,8 +218,8 @@ model Feedback {
   aiModel         String?
   stopRequestedAt DateTime?
   /// Duyệt của quản trị dự án (con người). Khi dự án bật requireApproval, khoá worker/reader chỉ thấy góp ý đã duyệt.
-  approvedAt DateTime?
-  approvedBy String?
+  approvedAt      DateTime?
+  approvedBy      String?
   /// Ai đang giữ việc (worker nhận bằng claim) và từ lúc nào.
   claimedBy       String?
   claimedAt       DateTime?
@@ -232,9 +232,14 @@ model Feedback {
   events      Event[]
   attachments Attachment[]
 
+  /// Thùng rác: có giá trị = đã chuyển vào thùng rác (ẩn khỏi mọi truy vấn thường, kể cả API của worker). Khôi phục = đặt lại null.
+  deletedAt DateTime?
+  deletedBy String?
+
   @@index([projectId, status, createdAt])
   @@index([projectId, reporterId])
   @@index([projectId, contentRef])
+  @@index([projectId, deletedAt])
 }
 
 /// Luồng trao đổi của một góp ý.
@@ -297,4 +302,22 @@ model Memory {
   createdAt DateTime @default(now())
 
   @@index([projectId, active, createdAt])
+}
+
+/// Nhật ký việc người làm trên dữ liệu (sửa/xoá góp ý…). Tách khỏi Feedback để còn lại sau khi góp ý bị xoá. Chỉ thêm.
+model AuditLog {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  /// Người làm (tên + email lúc đó, không khoá ngoại để còn khi tài khoản bị xoá).
+  actorName   String
+  actorEmail  String
+  projectSlug String
+  /// feedback.delete | feedback.edit
+  action      String
+  targetId    String
+  /// Tóm tắt: tiêu đề, loại, trạng thái, các trường đã sửa… (không chép nội dung dài).
+  detail      Json?
+
+  @@index([projectSlug, createdAt])
+  @@index([targetId])
 }

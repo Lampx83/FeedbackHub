@@ -37,7 +37,7 @@ export function ProjectSettings({ initial, initialTab, initialWarnings, hubUrl, 
 
   const setTab = (t: TabId) => {
     setTabState(t);
-    window.history.replaceState(null, "", t === "general" ? `/projects/${project.slug}` : `/projects/${project.slug}?tab=${t}`);
+    window.history.replaceState(null, "", t === "general" ? `/projects/${project.slug}/settings` : `/projects/${project.slug}/settings?tab=${t}`);
   };
 
   const save: Save = useCallback(
@@ -69,7 +69,11 @@ export function ProjectSettings({ initial, initialTab, initialWarnings, hubUrl, 
           Dự án
         </Link>
         <span aria-hidden> / </span>
-        <span className="font-mono">{project.slug}</span>
+        <Link href={`/projects/${project.slug}`} className="font-mono hover:text-fg hover:underline">
+          {project.slug}
+        </Link>
+        <span aria-hidden> / </span>
+        <span>Cài đặt</span>
       </nav>
       <PageHeader
         title={project.name}

@@ -37,6 +37,7 @@ Lược đồ đầy đủ ở [`prisma/schema.prisma`](../prisma/schema.prisma)
 |---|---|
 | `Project` | Một ứng dụng chủ: khoá ký token (mã hoá), tên miền được phép, vai trò, chế độ, loại góp ý, tính năng, theme, webhook. |
 | `Feedback` | Một góp ý. Trường lõi + ngữ cảnh + đo lường + kiểm chứng (mục 2.1). |
+| `AuditLog` | Nhật ký việc người làm trên dữ liệu (sửa nội dung, bỏ vào thùng rác, khôi phục, xoá hẳn góp ý): người làm, dự án, đối tượng, tóm tắt. Tách khỏi `Feedback` nên còn lại sau khi góp ý bị xoá hẳn; chỉ thêm. |
 | `Message` | Luồng trao đổi của góp ý: `role` (`user`/`admin`/`ai`), `kind` (`chat`/`progress`/`system`). |
 | `Attachment` | Tệp đính kèm (lưu trên đĩa, `HUB_DATA_DIR`). |
 | `Event` | Nhật ký sự kiện (`created`, `status`, `webhook_fail`) kèm `actor`. Nguồn để tính mọi chỉ số. |
@@ -175,6 +176,7 @@ Bật `anonymousSubmit` trên dự án. Không token; gọi kèm header `X-Hub-P
 Tách khỏi `adminRoles` (vai trò của người dùng cuối trong ứng dụng chủ). Tài khoản đăng nhập hub có thể là:
 - **Quản trị toàn hub** (`AdminUser.superAdmin`): mọi dự án, tài khoản, khoá operator, tạo/xoá dự án. Tài khoản có sẵn trước khi có tính năng này giữ nguyên quyền này.
 - **Tài khoản thường** gán vào từng dự án qua `ProjectMember` với vai trò `manager` (xem + xử lý + cài đặt + khoá dự án đó, không xoá) hoặc `viewer` (chỉ đọc góp ý).
+- **Sửa, thùng rác, xoá hẳn** là quyền của quản trị dự án (`manager`/toàn hub): sửa tiêu đề, mô tả, loại, mức ưu tiên; bỏ góp ý vào **thùng rác** (`Feedback.deletedAt`) — ẩn khỏi MỌI truy vấn thường ngay ở lớp Prisma (`src/lib/prisma.ts`), nên bảng, thống kê và cả worker/MCP không thấy và không xử lý được; khôi phục hoặc xoá hẳn (không hoàn tác, kèm tệp đính kèm) ở trang Thùng rác. Máy không có đường nào tới các việc này. Mọi việc ghi vào `AuditLog`.
 - **Điều phối yêu cầu (BA)** là vai trò `analyst` trên từng dự án, nằm giữa `viewer` và `manager`: tạo yêu cầu chỉnh sửa và trả lời, nhưng duyệt, đổi trạng thái và cài đặt vẫn thuộc `manager` — người viết yêu cầu không tự duyệt yêu cầu của mình qua đường này.
 
 Mọi route `/api/admin/**` kiểm quyền theo dự án (xem [API.md §3](API.md)); dự án không được gán trả 404. Khoá tài khoản (`disabled`) và đổi/đặt lại mật khẩu (`sessionsValidAfter`) huỷ phiên đang mở ngay. Hub luôn giữ ≥ 1 quản trị toàn hub hoạt động.

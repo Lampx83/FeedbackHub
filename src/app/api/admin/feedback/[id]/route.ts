@@ -3,7 +3,8 @@ import { allows, requireProjectIdApi } from "@/lib/admin-access";
 import { addMessage, transition } from "@/lib/feedback";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { HUMAN_SETTABLE } from "@/lib/status";
+import { BUSY_MESSAGE, isBeingWorked } from "@/lib/trash";
+import { HUMAN_SETTABLE, KINDS, PRIORITIES } from "@/lib/status";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -25,8 +26,19 @@ export async function GET(_req: Request, { params }: Ctx) {
 }
 
 const schema = z
-  .object({ status: z.enum(HUMAN_SETTABLE).optional(), message: z.string().max(20000).optional(), approved: z.boolean().optional() })
-  .refine((v) => v.status || v.message?.trim() || v.approved !== undefined, { message: "Cần trạng thái mới, lời nhắn hoặc duyệt/bỏ duyệt" });
+  .object({
+    status: z.enum(HUMAN_SETTABLE).optional(),
+    message: z.string().max(20000).optional(),
+    approved: z.boolean().optional(),
+    // Sửa nội dung góp ý (quản trị dự án): sai chính tả, làm rõ yêu cầu, đổi loại/mức ưu tiên.
+    title: z.string().trim().min(4).max(200).optional(),
+    body: z.string().max(20000).nullable().optional(),
+    kind: z.enum(KINDS).optional(),
+    priority: z.enum(PRIORITIES).nullable().optional(),
+  })
+  .refine((v) => v.status || v.message?.trim() || v.approved !== undefined || v.title !== undefined || v.body !== undefined || v.kind || v.priority !== undefined, {
+    message: "Cần trạng thái mới, lời nhắn, duyệt/bỏ duyệt hoặc nội dung cần sửa",
+  });
 
 /** Quản trị hub trả lời / đổi trạng thái. Trả lời lúc "chờ người gửi" thì về hàng đợi như ở API người dùng. */
 export async function PATCH(req: Request, { params }: Ctx) {
@@ -35,7 +47,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const fb = await prisma.feedback.findUnique({ where: { id: (await params).id }, include: { project: true } });
   if (!fb) return fail(404, "Không tìm thấy góp ý");
   // Trả lời thuần là mức "write" (BA làm được); đổi trạng thái hay duyệt là phán quyết quản trị → "manage".
-  const needManage = body.value.status !== undefined || body.value.approved !== undefined;
+  const edits = (["title", "body", "kind", "priority"] as const).filter((k) => body.value[k] !== undefined);
+  const needManage = body.value.status !== undefined || body.value.approved !== undefined || edits.length > 0;
   const a = await requireProjectIdApi(fb.projectId, needManage ? "manage" : "write", "Không tìm thấy góp ý");
   if (!a.ok) return a.response;
   const { project, ...feedback } = fb;
@@ -50,6 +63,23 @@ export async function PATCH(req: Request, { params }: Ctx) {
       },
     });
   }
+  // Sửa nội dung: chỉ người (quản trị dự án). Ghi nhật ký những trường đã đổi (không chép nội dung cũ dài).
+  const changed = edits.filter((k) => (body.value[k] ?? null) !== (fb[k] ?? null));
+  if (changed.length) {
+    await prisma.feedback.update({
+      where: { id: fb.id },
+      data: {
+        ...(changed.includes("title") ? { title: body.value.title } : {}),
+        ...(changed.includes("body") ? { body: body.value.body?.trim() ? body.value.body : null } : {}),
+        ...(changed.includes("kind") ? { kind: body.value.kind } : {}),
+        ...(changed.includes("priority") ? { priority: body.value.priority ?? null } : {}),
+        events: { create: { kind: "edited", actor: "human", detail: { by: a.admin.name, fields: changed } } },
+      },
+    });
+    await prisma.auditLog.create({
+      data: { actorName: a.admin.name, actorEmail: a.admin.email, projectSlug: project.slug, action: "feedback.edit", targetId: fb.id, detail: { title: fb.title, fields: changed } },
+    });
+  }
   const message = body.value.message?.trim();
   const requeue = Boolean(message) && fb.status === "awaiting_user" && !body.value.status;
   const to = requeue ? "pending" : body.value.status;
@@ -62,5 +92,21 @@ export async function PATCH(req: Request, { params }: Ctx) {
   } else if (message) {
     await addMessage(project, feedback, { role: "admin", authorName: a.admin.name, body: message });
   }
+  return json({ ok: true });
+}
+
+/** Chuyển một góp ý vào thùng rác (quản trị dự án). Khôi phục được ở trang Thùng rác; xoá hẳn cũng ở đó. */
+export async function DELETE(_req: Request, { params }: Ctx) {
+  const fb = await prisma.feedback.findUnique({ where: { id: (await params).id }, include: { project: { select: { slug: true } } } });
+  if (!fb) return fail(404, "Không tìm thấy góp ý");
+  const a = await requireProjectIdApi(fb.projectId, "manage", "Không tìm thấy góp ý");
+  if (!a.ok) return a.response;
+  if (isBeingWorked(fb)) return fail(409, BUSY_MESSAGE);
+  await prisma.$transaction([
+    prisma.feedback.update({ where: { id: fb.id }, data: { deletedAt: new Date(), deletedBy: a.admin.name } }),
+    prisma.auditLog.create({
+      data: { actorName: a.admin.name, actorEmail: a.admin.email, projectSlug: fb.project.slug, action: "feedback.trash", targetId: fb.id, detail: { title: fb.title, kind: fb.kind, status: fb.status } },
+    }),
+  ]);
   return json({ ok: true });
 }

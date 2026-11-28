@@ -5,6 +5,7 @@ import { api } from "./api";
 import { FeedbackDrawer } from "./FeedbackDrawer";
 import { timeAgo } from "./format";
 import { useLoader } from "./useLoader";
+import { ConfirmDialog } from "./ui/Modal";
 import { GUARDRAIL_LABEL, type GuardrailKind } from "@/lib/status";
 import { Alert, Button, Card, EmptyState, KindBadge, PageHeader, Select, StatusBadge, Toolbar } from "./ui/primitives";
 
@@ -46,6 +47,7 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [trashing, setTrashing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -102,6 +104,7 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
                       <div className="flex items-center gap-2">
                         <Button variant="secondary" size="sm" onClick={() => setPicked(allOn ? new Set() : new Set(approvable.map((i) => i.id)))}>{allOn ? "Bỏ chọn" : "Chọn tất cả"}</Button>
                         <Button size="sm" disabled={busy || chosen.length === 0} onClick={() => void approve(chosen)}>{busy ? "Đang duyệt…" : `Duyệt ${chosen.length || ""} đã chọn`.trim()}</Button>
+                        <Button variant="secondary" size="sm" disabled={busy || chosen.length === 0} onClick={() => setTrashing(true)}>Thùng rác{chosen.length ? ` (${chosen.length})` : ""}</Button>
                       </div>
                     ) : null}
                   </div>
@@ -132,6 +135,22 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
             })
           : null}
       </div>
+      <ConfirmDialog
+        open={trashing}
+        danger
+        title={`Chuyển ${chosen.length} góp ý vào thùng rác?`}
+        message="Góp ý biến mất khỏi hộp này và AI không còn thấy. Bạn khôi phục lại hoặc xoá hẳn được ở trang Thùng rác."
+        confirmLabel="Chuyển vào thùng rác"
+        onCancel={() => setTrashing(false)}
+        onConfirm={async () => {
+          const r = await api<{ changed: number; skipped: { id: string; reason: string }[] }>("/api/admin/feedback/trash", { method: "POST", body: { ids: chosen, action: "trash" } });
+          if (!r.ok) return r.error;
+          setTrashing(false);
+          setNote(`Đã chuyển ${r.data.changed} góp ý vào thùng rác${r.data.skipped.length ? `, bỏ qua ${r.data.skipped.length}` : ""}.`);
+          setPicked(new Set());
+          void reload();
+        }}
+      />
       {openId ? <FeedbackDrawer key={openId} id={openId} onClose={() => setOpenId("")} onChanged={() => void reload()} /> : null}
     </>
   );

@@ -9,7 +9,7 @@ export const metadata = { title: "Dự án" };
 export default async function ProjectsPage() {
   const admin = await requireAdminPage();
   const scope = projectFilter(await projectScope(admin));
-  const [projects, open, total] = await Promise.all([
+  const [projects, open, totals, total] = await Promise.all([
     prisma.project.findMany({
       where: scope,
       orderBy: { createdAt: "asc" },
@@ -21,8 +21,10 @@ export default async function ProjectsPage() {
       where: { project: scope, status: { in: [...OPEN_STATUSES] }, kind: { not: "question" } },
       _count: { _all: true },
     }),
+    prisma.feedback.groupBy({ by: ["projectId"], where: { project: scope }, _count: { _all: true } }),
     prisma.feedback.count({ where: { project: scope } }),
   ]);
+  const totalById = new Map(totals.map((t) => [t.projectId, t._count._all]));
   const openById = new Map(open.map((o) => [o.projectId, o._count._all]));
   return (
     <ProjectGrid
@@ -35,6 +37,7 @@ export default async function ProjectsPage() {
         deliver: p.deliver,
         workerSeenAt: p.workerSeenAt?.toISOString() ?? null,
         openCount: openById.get(p.id) ?? 0,
+        totalCount: totalById.get(p.id) ?? 0,
       }))}
     />
   );

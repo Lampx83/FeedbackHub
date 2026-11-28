@@ -6,6 +6,7 @@ import { api } from "./api";
 import { FeedbackDrawer } from "./FeedbackDrawer";
 import { NewRequestDialog } from "./NewRequestDialog";
 import { timeAgo } from "./format";
+import { ConfirmDialog } from "./ui/Modal";
 import { Alert, Button, EmptyState, KindBadge, PageHeader, SearchInput, Select, StatusBadge, Toolbar } from "./ui/primitives";
 import { KINDS, KIND_LABEL, OPEN_STATUSES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Priority } from "@/lib/status";
 
@@ -51,6 +52,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
   const searchRef = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [trashing, setTrashing] = useState(false);
   const [bulkNote, setBulkNote] = useState<string | null>(null);
 
   // Gõ xong 300ms mới gọi API.
@@ -111,6 +113,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
   }, [project, status, kind, approval, dq, sort, limit]);
 
   const pickable = (items ?? []).filter((i) => !i.approvedAt);
+  const chosenAll = (items ?? []).filter((i) => picked.has(i.id)).map((i) => i.id);
   const chosen = pickable.filter((i) => picked.has(i.id)).map((i) => i.id);
   async function bulkApprove() {
     setBulkBusy(true);
@@ -226,15 +229,35 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
 
       {error ? <Alert tone="error" className="mb-3">{error}</Alert> : null}
       {bulkNote ? <Alert tone="ok" className="mb-3">{bulkNote}</Alert> : null}
-      {chosen.length > 0 ? (
+      {chosenAll.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm">
-          <span className="font-medium">Đã chọn {chosen.length} góp ý</span>
-          <Button size="sm" disabled={bulkBusy} onClick={() => void bulkApprove()}>{bulkBusy ? "Đang duyệt…" : "Duyệt để AI xử lý"}</Button>
+          <span className="font-medium">Đã chọn {chosenAll.length} góp ý</span>
+          {chosen.length > 0 ? <Button size="sm" disabled={bulkBusy} onClick={() => void bulkApprove()}>{bulkBusy ? "Đang duyệt…" : `Duyệt để AI xử lý (${chosen.length})`}</Button> : null}
+          <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => setTrashing(true)}>Chuyển vào thùng rác</Button>
           <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Bỏ chọn</Button>
         </div>
-      ) : pickable.length > 1 ? (
-        <div className="mb-2 text-[13px]"><button type="button" className="text-brand hover:underline" onClick={() => setPicked(new Set(pickable.map((i) => i.id)))}>Chọn {pickable.length} góp ý chưa duyệt</button></div>
+      ) : (items?.length ?? 0) > 1 ? (
+        <div className="mb-2 flex flex-wrap gap-x-4 text-[13px]">
+          <button type="button" className="text-brand hover:underline" onClick={() => setPicked(new Set((items ?? []).map((i) => i.id)))}>Chọn tất cả {items?.length} góp ý</button>
+          {pickable.length > 1 ? <button type="button" className="text-brand hover:underline" onClick={() => setPicked(new Set(pickable.map((i) => i.id)))}>Chọn {pickable.length} góp ý chưa duyệt</button> : null}
+        </div>
       ) : null}
+      <ConfirmDialog
+        open={trashing}
+        danger
+        title={`Chuyển ${chosenAll.length} góp ý vào thùng rác?`}
+        message="Góp ý biến mất khỏi bảng và AI không còn thấy. Bạn khôi phục lại hoặc xoá hẳn được ở trang Thùng rác."
+        confirmLabel="Chuyển vào thùng rác"
+        onCancel={() => setTrashing(false)}
+        onConfirm={async () => {
+          const r = await api<{ changed: number; skipped: { id: string; reason: string }[] }>("/api/admin/feedback/trash", { method: "POST", body: { ids: chosenAll, action: "trash" } });
+          if (!r.ok) return r.error;
+          setTrashing(false);
+          setBulkNote(`Đã chuyển ${r.data.changed} góp ý vào thùng rác${r.data.skipped.length ? `, bỏ qua ${r.data.skipped.length}: ${[...new Set(r.data.skipped.map((x) => x.reason))].join("; ")}` : ""}.`);
+          setPicked(new Set());
+          reload.current();
+        }}
+      />
       {items === null && !error ? (
         <p className="py-10 text-center text-sm text-muted">Đang tải…</p>
       ) : items && items.length === 0 ? (
@@ -243,9 +266,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {items.map((it) => (
             <li key={it.id} id={`fb-${it.id}`} className={`flex items-start ${focusId === it.id && !openId ? "bg-brand/5 ring-1 ring-inset ring-brand/40" : ""}`}>
-              {!it.approvedAt ? (
-                <input type="checkbox" aria-label={`Chọn: ${it.title}`} className="ml-4 mt-4 size-4 shrink-0" checked={picked.has(it.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })} />
-              ) : <span className="ml-4 w-4 shrink-0" />}
+              <input type="checkbox" aria-label={`Chọn: ${it.title}`} className="ml-4 mt-4 size-4 shrink-0" checked={picked.has(it.id)} onChange={() => setPicked((s) => { const n = new Set(s); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; })} />
               <button type="button" onClick={() => { setFocusId(it.id); setOpenId(it.id); }} className={`block min-w-0 flex-1 px-3 py-3 text-left transition hover:bg-surface-2 ${openId === it.id ? "bg-surface-2" : ""}`}>
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                   <span className="min-w-0 flex-1 basis-64 break-words font-medium leading-snug">{it.title}</span>
