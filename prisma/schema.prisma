@@ -118,6 +118,9 @@ model Project {
   /// Hub gọi URL này (POST, ký HMAC bằng khoá của dự án) khi có phản hồi hoặc đổi trạng thái.
   webhookUrl   String?
   workerSeenAt DateTime?
+  /// Lần cuối ứng dụng nhúng gọi hub bằng token ký hợp lệ (bằng chứng đã tích hợp) và nguồn (origin) của lần đó.
+  widgetSeenAt DateTime?
+  widgetOrigin String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

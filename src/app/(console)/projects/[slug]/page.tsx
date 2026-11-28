@@ -129,6 +129,16 @@ export default async function ProjectDetailPage({ params }: Props) {
                   {p.workerSeenAt ? `thấy lần cuối ${timeAgo(p.workerSeenAt)}` : "chưa có worker"}
                 </span>
               </Row>
+              <Row label="Tích hợp">
+                {p.widgetSeenAt ? (
+                  <span suppressHydrationWarning>
+                    <span className="font-medium text-emerald-600 dark:text-emerald-400">✓ Đã tích hợp</span>
+                    {p.widgetOrigin ? <> · <span className="font-mono text-[13px]">{p.widgetOrigin.replace(/^https?:\/\//, "")}</span></> : null} · dùng lần cuối {timeAgo(p.widgetSeenAt)}
+                  </span>
+                ) : (
+                  <span className="text-muted">Chưa tích hợp — chưa thấy ứng dụng nào gọi hub bằng token hợp lệ</span>
+                )}
+              </Row>
               <Row label="Ứng dụng nhúng">{p.allowedOrigins.length ? <span className="font-mono text-[13px]">{p.allowedOrigins.join(", ")}</span> : <span className="text-muted">Chưa khai báo</span>}</Row>
               <Row label="Ai được gửi góp ý">{p.anonymousSubmit ? "Cả khách chưa đăng nhập · " : ""}{p.submitRoles.length ? `vai trò ${p.submitRoles.join(", ")}` : "theo token của ứng dụng"}</Row>
               <Row label="Vai trò quản trị (ứng dụng)">{p.adminRoles.length ? p.adminRoles.join(", ") : <span className="text-muted">—</span>}</Row>

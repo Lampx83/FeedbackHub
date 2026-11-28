@@ -13,6 +13,20 @@ export type UserAuth =
 
 export const TOKEN_AUDIENCE = "feedback-hub";
 
+/** Ghi nhận "ứng dụng đã tích hợp": gọi sau khi token đã qua kiểm chữ ký. Chỉ ghi nếu mốc cũ hơn 5 phút. */
+function touchWidget(project: Project, req: Request) {
+  const prev = project.widgetSeenAt?.getTime() ?? 0;
+  let origin = req.headers.get("origin") || "";
+  if (!origin) {
+    try { origin = new URL(req.headers.get("referer") || "").origin; } catch { origin = ""; }
+  }
+  origin = origin.slice(0, 200);
+  if (Date.now() - prev < 5 * 60_000 && (!origin || origin === project.widgetOrigin)) return;
+  void prisma.project
+    .update({ where: { id: project.id }, data: { widgetSeenAt: new Date(), ...(origin ? { widgetOrigin: origin } : {}) } })
+    .catch(() => {});
+}
+
 /**
  * Xác thực người dùng cuối của một ứng dụng. Ứng dụng chủ ký một token ngắn hạn (HS256) bằng
  * khoá của dự án; hub tự tra dự án từ claim `prj` rồi kiểm chữ ký. Không có token thì chỉ cho
@@ -47,6 +61,7 @@ export async function authenticateUser(req: Request): Promise<UserAuth> {
       const uid = typeof payload.uid === "string" ? payload.uid : "";
       const name = typeof payload.name === "string" ? payload.name : "";
       if (!uid || !name) return { ok: false, response: fail(401, "Token thiếu uid hoặc name") };
+      touchWidget(project, req);
       return {
         ok: true,
         project,

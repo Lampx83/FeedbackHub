@@ -108,6 +108,13 @@ try {
   const guest = await mint(secret, "u-guest", "Khách", "GUEST");
   const forged = await mint("khoa-gia-khoa-gia-khoa-gia-1234", "u-x", "X", "ADMIN");
 
+  // Dấu hiệu tích hợp: chỉ token đã qua kiểm chữ ký mới đánh dấu "đã tích hợp"; token giả thì không.
+  const before = (await call("GET", "/api/admin/projects", { cookie })).data.projects?.find((p) => p.slug === slug);
+  ok(before && before.widgetSeenAt === null, "dự án mới chưa có dấu hiệu tích hợp");
+  await call("GET", "/api/v1/feedback", { token: staff, headers: { Origin: "https://app.smoke.test" } });
+  await new Promise((r) => setTimeout(r, 400));
+  const after = (await call("GET", "/api/admin/projects", { cookie })).data.projects?.find((p) => p.slug === slug);
+  ok(after && after.widgetSeenAt && after.widgetOrigin === "https://app.smoke.test", "token hợp lệ đánh dấu đã tích hợp kèm origin của ứng dụng");
   ok((await call("POST", "/api/v1/feedback", { token: forged, body: { title: "Token giả mạo" } })).status === 401, "token ký sai khoá bị từ chối");
   ok((await call("POST", "/api/v1/feedback", { token: guest, body: { title: "Vai trò không được phép" } })).status === 403, "vai trò ngoài submitRoles bị từ chối");
   const expired = await mint(secret, "u-staff", "A", "STAFF", "-5m");

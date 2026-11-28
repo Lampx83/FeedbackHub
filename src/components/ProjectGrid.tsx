@@ -10,7 +10,7 @@ import { AddButton, Modal } from "./ui/Modal";
 import { SecretDialog } from "./ui/SecretDialog";
 import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, SearchInput, Spinner, TagsInput, Toolbar } from "./ui/primitives";
 
-export type ProjectCard = { slug: string; name: string; mode: string; deliver: string; workerSeenAt: string | null; openCount: number; totalCount: number };
+export type ProjectCard = { slug: string; name: string; mode: string; deliver: string; workerSeenAt: string | null; integratedAt: string | null; domains: string[]; openCount: number; totalCount: number };
 
 type View = "table" | "cards";
 const VIEW_KEY = "hub.projects.view";
@@ -43,7 +43,7 @@ function useView(): [View, (v: View) => void] {
   return [view, set];
 }
 
-type SortKey = "name" | "mode" | "open" | "total" | "worker";
+type SortKey = "name" | "mode" | "open" | "total" | "integration" | "worker";
 
 export function ProjectGrid({ projects, total, canCreate = true }: { projects: ProjectCard[]; total: number; canCreate?: boolean }) {
   const router = useRouter();
@@ -56,7 +56,7 @@ export function ProjectGrid({ projects, total, canCreate = true }: { projects: P
   const shown = useMemo(() => {
     const n = q.trim().toLowerCase();
     const list = n ? projects.filter((p) => p.name.toLowerCase().includes(n) || p.slug.includes(n)) : projects;
-    const val = (p: ProjectCard): string | number => (sort.key === "name" ? p.name.toLowerCase() : sort.key === "mode" ? p.mode : sort.key === "open" ? p.openCount : sort.key === "total" ? p.totalCount : p.workerSeenAt ? new Date(p.workerSeenAt).getTime() : 0);
+    const val = (p: ProjectCard): string | number => (sort.key === "name" ? p.name.toLowerCase() : sort.key === "mode" ? p.mode : sort.key === "open" ? p.openCount : sort.key === "total" ? p.totalCount : sort.key === "integration" ? (p.integratedAt ? new Date(p.integratedAt).getTime() : 0) : p.workerSeenAt ? new Date(p.workerSeenAt).getTime() : 0);
     return [...list].sort((x, y) => {
       const a = val(x);
       const b = val(y);
@@ -146,10 +146,11 @@ function ProjectTable({ rows, sort, onSort }: { rows: ProjectCard[]; sort: { key
   const router = useRouter();
   return (
     <Card className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] border-collapse text-sm">
+      <table className="w-full min-w-[48rem] border-collapse text-sm">
         <thead className="border-b border-line bg-surface-2/50 text-[12px] uppercase tracking-wide text-muted">
           <tr>
             <Th k="name" sort={sort} onSort={onSort}>Dự án</Th>
+            <Th k="integration" sort={sort} onSort={onSort}>Tích hợp</Th>
             <Th k="mode" sort={sort} onSort={onSort}>Chế độ</Th>
             <Th k="open" sort={sort} onSort={onSort} right>Đang mở</Th>
             <Th k="total" sort={sort} onSort={onSort} right>Tổng</Th>
@@ -168,6 +169,7 @@ function ProjectTable({ rows, sort, onSort }: { rows: ProjectCard[]; sort: { key
                   </Link>
                   <div className="font-mono text-xs text-muted">{p.slug}</div>
                 </td>
+                <td className="px-4 py-2.5"><Integration p={p} /></td>
                 <td className="px-4 py-2.5">
                   <Badge className={p.mode === "execute" ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted ring-1 ring-inset ring-line"}>{MODE_LABEL[p.mode] ?? p.mode}</Badge>
                   {p.mode === "execute" ? <div className="mt-1 text-xs text-muted">{DELIVER_LABEL[p.deliver] ?? p.deliver}</div> : null}
@@ -193,6 +195,30 @@ function ProjectTable({ rows, sort, onSort }: { rows: ProjectCard[]; sort: { key
   );
 }
 
+/** Dấu hiệu tích hợp: xanh = ứng dụng đã gọi hub bằng token hợp lệ (kèm tên miền); xám = chưa kết nối. */
+export function Integration({ p }: { p: ProjectCard }) {
+  const shown = p.domains.slice(0, 2);
+  const more = p.domains.length - shown.length;
+  const domains = shown.length ? (
+    <div className="mt-1 font-mono text-xs text-muted" title={p.domains.join(", ")}>
+      {shown.join(", ")}
+      {more > 0 ? ` +${more}` : ""}
+    </div>
+  ) : null;
+  return p.integratedAt ? (
+    <div>
+      <Badge className="bg-emerald-500/15 text-emerald-600 ring-1 ring-inset ring-emerald-500/30 dark:text-emerald-400">✓ Đã tích hợp</Badge>
+      {domains}
+      <div className="mt-0.5 text-xs text-muted" suppressHydrationWarning>dùng lần cuối {timeAgo(p.integratedAt)}</div>
+    </div>
+  ) : (
+    <div>
+      <Badge className="bg-surface-2 text-muted ring-1 ring-inset ring-line">Chưa tích hợp</Badge>
+      {domains ? <div className="mt-1 font-mono text-xs text-muted" title="Tên miền đã khai báo, chưa thấy gọi">dự kiến: {shown.join(", ")}{more > 0 ? ` +${more}` : ""}</div> : <div className="mt-1 text-xs text-muted">chưa khai báo tên miền</div>}
+    </div>
+  );
+}
+
 function ProjectCardView({ p }: { p: ProjectCard }) {
   const seen = p.workerSeenAt;
   const live = isRecent(seen, 5 * 60_000);
@@ -208,6 +234,7 @@ function ProjectCardView({ p }: { p: ProjectCard }) {
         </div>
         <Badge className={p.mode === "execute" ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted ring-1 ring-inset ring-line"}>{MODE_LABEL[p.mode] ?? p.mode}</Badge>
       </div>
+      <div className="mt-2"><Integration p={p} /></div>
       {p.mode === "execute" ? <p className="mt-2 text-[13px] text-muted">Giao kết quả: {DELIVER_LABEL[p.deliver] ?? p.deliver}</p> : null}
       <div className="mt-4 flex items-end justify-between gap-3">
         <Link href={`/board?project=${encodeURIComponent(p.slug)}&status=pending,reviewing,deploying,awaiting_user`} className="group relative z-10">

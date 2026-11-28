@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { OPEN_STATUSES } from "@/lib/status";
 import { ProjectGrid } from "@/components/ProjectGrid";
+import { integrationDomains } from "@/lib/integration";
 import { projectFilter, projectScope } from "@/lib/admin-access";
 import { requireAdminPage } from "../auth";
 
@@ -13,7 +14,7 @@ export default async function ProjectsPage() {
     prisma.project.findMany({
       where: scope,
       orderBy: { createdAt: "asc" },
-      select: { id: true, slug: true, name: true, mode: true, deliver: true, workerSeenAt: true },
+      select: { id: true, slug: true, name: true, mode: true, deliver: true, workerSeenAt: true, widgetSeenAt: true, widgetOrigin: true, allowedOrigins: true },
     }),
     prisma.feedback.groupBy({
       by: ["projectId"],
@@ -36,6 +37,8 @@ export default async function ProjectsPage() {
         mode: p.mode,
         deliver: p.deliver,
         workerSeenAt: p.workerSeenAt?.toISOString() ?? null,
+        integratedAt: p.widgetSeenAt?.toISOString() ?? null,
+        domains: integrationDomains(p.widgetOrigin, p.allowedOrigins),
         openCount: openById.get(p.id) ?? 0,
         totalCount: totalById.get(p.id) ?? 0,
       }))}

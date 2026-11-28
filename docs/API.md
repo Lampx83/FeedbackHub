@@ -124,6 +124,7 @@ Hàng đợi của worker: góp ý `pending`/`reviewing` **không phải** `ques
 - Khoá **worker** + dự án ở `collect` ⇒ `items` và `stopRequested` **luôn rỗng** (worker thoát ngay, không tốn token).
 - `?kind=question` ⇒ hàng đợi **Hỏi đáp** (`pending`, `kind=question`), độc lập với chế độ dự án.
 - Gọi bằng khoá worker cập nhật `workerSeenAt`.
+- Ứng dụng nhúng gọi bằng token người dùng **đã qua kiểm chữ ký** cập nhật `widgetSeenAt` và `widgetOrigin` (origin của lời gọi) — dấu hiệu “đã tích hợp” hiện ở Dự án; `GET /api/admin/projects` trả hai trường này.
 
 **Cổng duyệt.** Dự án bật `features.requireApproval` thì khoá **worker** và **reader** chỉ thấy góp ý **đã duyệt** (`approvedAt != null`): danh sách, hàng đợi (`stopRequested` cũng vậy) và mọi route theo id (đọc, nhận, nhắn tin, đổi trạng thái…) trả `403 "Góp ý này chưa được quản trị dự án duyệt"` với góp ý chưa duyệt. Khoá **operator** không bị chặn. Duyệt là quyết định của con người (xem §3); máy không có đường nào đặt `approvedAt`. Hàng đợi Hỏi đáp (`?kind=question`) không qua cổng này.
 
