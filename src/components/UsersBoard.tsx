@@ -77,7 +77,7 @@ export function UsersBoard() {
                   Tạo {formatDateTime(u.createdAt)}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button icon="edit" variant="secondary" size="sm" onClick={() => setEditing(u)}>
+                  <Button iconOnly icon="edit" variant="secondary" size="sm" onClick={() => setEditing(u)}>
                     Sửa
                   </Button>
                   {u.id !== data.selfId ? (
@@ -88,7 +88,7 @@ export function UsersBoard() {
                       <Button icon={u.disabled ? "unlock" : "lock"} variant="secondary" size="sm" onClick={() => setToggling(u)}>
                         {u.disabled ? "Mở khoá" : "Khoá"}
                       </Button>
-                      <Button icon="trash" variant="secondary" size="sm" onClick={() => setDeleting(u)}>
+                      <Button iconOnly icon="trash" variant="secondary" size="sm" onClick={() => setDeleting(u)}>
                         Xoá
                       </Button>
                     </>

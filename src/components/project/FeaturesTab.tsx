@@ -189,7 +189,7 @@ function ModelsSection({ project, save }: { project: ProjectData; save: Save }) 
                   <div className="truncate font-medium">{m.label}</div>
                   <div className="font-mono text-xs text-muted">{m.id}</div>
                 </div>
-                <Button icon="trash" variant="secondary" size="sm" onClick={() => setRemoving(i)}>
+                <Button iconOnly icon="trash" variant="secondary" size="sm" onClick={() => setRemoving(i)}>
                   Xoá
                 </Button>
               </li>

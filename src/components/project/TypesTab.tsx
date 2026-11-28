@@ -42,10 +42,10 @@ export function TypesTab({ project, save }: { project: ProjectData; save: Save }
                 <KindBadge kind={t.kind} />
                 {t.roles?.length ? <span className="rounded bg-soft px-1.5 py-0.5 text-xs text-muted" title="Chỉ các vai trò này gửi được loại này">chỉ {t.roles.join(", ")}</span> : null}
                 <div className="flex gap-1.5">
-                  <Button icon="edit" variant="secondary" size="sm" onClick={() => setEditing({ index })}>
+                  <Button iconOnly icon="edit" variant="secondary" size="sm" onClick={() => setEditing({ index })}>
                     Sửa
                   </Button>
-                  <Button icon="trash" variant="secondary" size="sm" disabled={types.length <= 1} onClick={() => setDeleting(index)}>
+                  <Button iconOnly icon="trash" variant="secondary" size="sm" disabled={types.length <= 1} onClick={() => setDeleting(index)}>
                     Xoá
                   </Button>
                 </div>

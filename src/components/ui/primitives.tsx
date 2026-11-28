@@ -24,6 +24,8 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "sm" | "md";
   /** Biểu tượng đặt trước chữ (chỉ trang trí). */
   icon?: IconName;
+  /** Chỉ hiện biểu tượng (cho thao tác quen thuộc như Sửa, Xoá); chữ vẫn có cho trình đọc màn hình và gợi ý khi rê chuột. */
+  iconOnly?: boolean;
 };
 
 const VARIANTS = {
@@ -33,17 +35,19 @@ const VARIANTS = {
   ghost: "text-fg hover:bg-surface-2",
 } as const;
 
-export function Button({ variant = "primary", size = "md", className = "", type = "button", icon, children, ...rest }: ButtonProps) {
+export function Button({ variant = "primary", size = "md", className = "", type = "button", icon, iconOnly, children, title, ...rest }: ButtonProps) {
+  const only = !!icon && !!iconOnly;
   return (
     <button
       type={type}
       className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-        size === "sm" ? "px-2.5 py-1 text-[13px]" : "px-3.5 py-2 text-sm"
+        only ? (size === "sm" ? "p-1.5" : "p-2") : size === "sm" ? "px-2.5 py-1 text-[13px]" : "px-3.5 py-2 text-sm"
       } ${VARIANTS[variant]} ${className}`}
+      title={title ?? (only && typeof children === "string" ? children : undefined)}
       {...rest}
     >
-      {icon ? <Icon name={icon} size={size === "sm" ? 14 : 16} /> : null}
-      {children}
+      {icon ? <Icon name={icon} size={size === "sm" ? 15 : 16} /> : null}
+      {only ? <span className="sr-only">{children}</span> : children}
     </button>
   );
 }
