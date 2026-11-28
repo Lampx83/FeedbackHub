@@ -65,8 +65,8 @@ export function ProjectSettings({ initial, initialTab, initialWarnings, hubUrl, 
   return (
     <>
       <nav aria-label="Đường dẫn" className="mb-2 text-sm text-muted">
-        <Link href="/" className="hover:text-fg hover:underline">
-          Tổng quan
+        <Link href="/projects" className="hover:text-fg hover:underline">
+          Dự án
         </Link>
         <span aria-hidden> / </span>
         <span className="font-mono">{project.slug}</span>

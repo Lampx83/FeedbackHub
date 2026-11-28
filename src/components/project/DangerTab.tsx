@@ -30,7 +30,7 @@ export function DangerTab({ project }: { project: ProjectData }) {
         onConfirm={async () => {
           const r = await api(`/api/admin/projects/${project.slug}`, { method: "DELETE", body: { confirm: project.slug } });
           if (!r.ok) return r.error;
-          router.replace("/");
+          router.replace("/projects");
           router.refresh();
         }}
       />
