@@ -1,3 +1,4 @@
+import { Icon } from "@/components/ui/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -66,8 +67,8 @@ export default async function ProjectDetailPage({ params }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge className={p.mode === "execute" ? "bg-brand/15 text-brand" : "bg-surface-2 text-muted ring-1 ring-inset ring-line"}>{MODE_LABEL[p.mode] ?? p.mode}</Badge>
           <Badge className="bg-surface-2 text-muted ring-1 ring-inset ring-line">Vai trò của bạn: {role === "super" ? "Quản trị toàn hub" : ROLE_LABEL[role as Role]}</Badge>
-          <Link href={board()} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-brand-fg hover:opacity-90">Mở bảng góp ý</Link>
-          {canManage ? <Link href={`/projects/${slug}/settings`} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-2">Cài đặt</Link> : null}
+          <Link href={board()} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-brand-fg hover:opacity-90"><Icon name="board" />Mở bảng góp ý</Link>
+          {canManage ? <Link href={`/projects/${slug}/settings`} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-2"><Icon name="settings" />Cài đặt</Link> : null}
         </div>
       </PageHeader>
 

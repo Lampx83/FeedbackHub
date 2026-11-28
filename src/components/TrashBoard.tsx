@@ -62,9 +62,9 @@ export function TrashBoard({ projects }: { projects: { slug: string; name: strin
         right={
           items.length ? (
             <>
-              <Button variant="secondary" size="sm" onClick={() => setPicked(allOn ? new Set() : new Set(items.map((i) => i.id)))}>{allOn ? "Bỏ chọn" : "Chọn tất cả"}</Button>
-              <Button size="sm" disabled={busy || chosen.length === 0} onClick={() => void run("restore")}>Khôi phục{chosen.length ? ` (${chosen.length})` : ""}</Button>
-              <Button variant="secondary" size="sm" disabled={busy || chosen.length === 0} onClick={() => setPurging(true)}>Xoá hẳn{chosen.length ? ` (${chosen.length})` : ""}</Button>
+              <Button icon="checkAll" variant="secondary" size="sm" onClick={() => setPicked(allOn ? new Set() : new Set(items.map((i) => i.id)))}>{allOn ? "Bỏ chọn" : "Chọn tất cả"}</Button>
+              <Button icon="restore" size="sm" disabled={busy || chosen.length === 0} onClick={() => void run("restore")}>Khôi phục{chosen.length ? ` (${chosen.length})` : ""}</Button>
+              <Button icon="trash" variant="secondary" size="sm" disabled={busy || chosen.length === 0} onClick={() => setPurging(true)}>Xoá hẳn{chosen.length ? ` (${chosen.length})` : ""}</Button>
             </>
           ) : undefined
         }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { withBase } from "@/lib/base-path";
 import { api } from "./api";
@@ -224,7 +225,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
             </Select>
           </>
         }
-        right={<>{creatable.length ? <Button onClick={() => setCreating(true)}>Tạo yêu cầu</Button> : null}<a href={csvHref} download className="inline-flex items-center rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium transition hover:bg-surface-2" title="Tải các góp ý đang lọc (tối đa 5000 dòng) về Excel/CSV">Xuất CSV</a></>}
+        right={<>{creatable.length ? <Button icon="plus" onClick={() => setCreating(true)}>Tạo yêu cầu</Button> : null}<a href={csvHref} download className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium transition hover:bg-surface-2" title="Tải các góp ý đang lọc (tối đa 5000 dòng) về Excel/CSV"><Icon name="download" size={16} />Xuất CSV</a></>}
       />
 
       {error ? <Alert tone="error" className="mb-3">{error}</Alert> : null}
@@ -232,9 +233,9 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
       {chosenAll.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2.5 text-sm">
           <span className="font-medium">Đã chọn {chosenAll.length} góp ý</span>
-          {chosen.length > 0 ? <Button size="sm" disabled={bulkBusy} onClick={() => void bulkApprove()}>{bulkBusy ? "Đang duyệt…" : `Duyệt để AI xử lý (${chosen.length})`}</Button> : null}
-          <Button size="sm" variant="secondary" disabled={bulkBusy} onClick={() => setTrashing(true)}>Chuyển vào thùng rác</Button>
-          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Bỏ chọn</Button>
+          {chosen.length > 0 ? <Button icon="check" size="sm" disabled={bulkBusy} onClick={() => void bulkApprove()}>{bulkBusy ? "Đang duyệt…" : `Duyệt để AI xử lý (${chosen.length})`}</Button> : null}
+          <Button icon="trash" size="sm" variant="secondary" disabled={bulkBusy} onClick={() => setTrashing(true)}>Chuyển vào thùng rác</Button>
+          <Button icon="x" size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Bỏ chọn</Button>
         </div>
       ) : (items?.length ?? 0) > 1 ? (
         <div className="mb-2 flex flex-wrap gap-x-4 text-[13px]">
@@ -294,7 +295,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
       ) : null}
       {items && items.length >= limit ? (
         <div className="mt-3 text-center">
-          <Button variant="secondary" onClick={() => setLim({ key: filterKey, n: Math.min(1000, limit + 100) })} disabled={limit >= 1000}>
+          <Button icon="chevronDown" variant="secondary" onClick={() => setLim({ key: filterKey, n: Math.min(1000, limit + 100) })} disabled={limit >= 1000}>
             {limit >= 1000 ? "Đã hiện 1000 dòng — hãy lọc để thu hẹp" : `Hiện thêm (đang hiện ${items.length})`}
           </Button>
         </div>

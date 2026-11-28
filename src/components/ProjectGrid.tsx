@@ -287,7 +287,7 @@ function AddProjectForm({ onClose, onCreated }: { onClose: () => void; onCreated
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="add-project-form" disabled={busy || name.trim().length < 2 || !slug}>
+          <Button icon="plus" type="submit" form="add-project-form" disabled={busy || name.trim().length < 2 || !slug}>
             {busy ? <Spinner /> : null}
             Tạo dự án
           </Button>

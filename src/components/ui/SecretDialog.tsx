@@ -26,7 +26,7 @@ export function SecretDialog({
       title={title}
       persistent
       footer={
-        <Button onClick={onClose}>Tôi đã lưu lại</Button>
+        <Button icon="check" onClick={onClose}>Tôi đã lưu lại</Button>
       }
     >
       <div className="space-y-3">

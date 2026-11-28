@@ -189,7 +189,7 @@ function ModelsSection({ project, save }: { project: ProjectData; save: Save }) 
                   <div className="truncate font-medium">{m.label}</div>
                   <div className="font-mono text-xs text-muted">{m.id}</div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => setRemoving(i)}>
+                <Button icon="trash" variant="secondary" size="sm" onClick={() => setRemoving(i)}>
                   Xoá
                 </Button>
               </li>
@@ -250,7 +250,7 @@ function ModelForm({ taken, atLimit, onClose, onSubmit }: { taken: string[]; atL
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="model-form" disabled={busy || atLimit || dup || !id.trim() || !label.trim()}>
+          <Button icon="plus" type="submit" form="model-form" disabled={busy || atLimit || dup || !id.trim() || !label.trim()}>
             {busy ? <Spinner /> : null}
             Thêm
           </Button>

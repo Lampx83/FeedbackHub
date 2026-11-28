@@ -56,7 +56,7 @@ export function NewRequestDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Huỷ</Button>
-          <Button type="submit" form="new-request" disabled={busy || !project}>{busy ? "Đang tạo…" : "Tạo yêu cầu"}</Button>
+          <Button icon="plus" type="submit" form="new-request" disabled={busy || !project}>{busy ? "Đang tạo…" : "Tạo yêu cầu"}</Button>
         </>
       }
     >

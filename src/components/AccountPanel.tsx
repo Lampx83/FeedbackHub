@@ -78,7 +78,7 @@ export function AccountPanel({ name, email, superAdmin, projects }: { name: stri
             </Field>
             {error ? <Alert tone="error">{error}</Alert> : null}
             {done ? <Alert tone="ok">Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.</Alert> : null}
-            <Button type="submit" disabled={busy || !valid}>
+            <Button icon="save" type="submit" disabled={busy || !valid}>
               {busy ? <Spinner /> : null}
               Đổi mật khẩu
             </Button>
@@ -139,7 +139,7 @@ function TokensCard() {
             <option value={365}>1 năm</option>
           </select>
         </Field>
-        <Button type="submit" disabled={busy || label.trim().length < 2}>
+        <Button icon="plus" type="submit" disabled={busy || label.trim().length < 2}>
           {busy ? <Spinner /> : null}
           Cấp token
         </Button>
@@ -159,7 +159,7 @@ function TokensCard() {
                   Hết hạn {new Date(t.expiresAt).toLocaleDateString("vi-VN")} · {t.lastUsedAt ? `dùng ${timeAgo(t.lastUsedAt)}` : "chưa dùng"}
                 </div>
               </div>
-              <Button variant="secondary" onClick={() => void revoke(t.id)}>
+              <Button icon="x" variant="secondary" onClick={() => void revoke(t.id)}>
                 Thu hồi
               </Button>
             </li>

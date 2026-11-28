@@ -68,7 +68,7 @@ export function LoginForm({ googleClientId }: { googleClientId?: string }) {
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </Field>
         {error ? <Alert tone="error">{error}</Alert> : null}
-        <Button type="submit" className="w-full" disabled={busy || !email || !password}>
+        <Button icon="login" type="submit" className="w-full" disabled={busy || !email || !password}>
           {busy ? <Spinner /> : null}
           Đăng nhập
         </Button>

@@ -102,9 +102,9 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
                     </div>
                     {canBulk ? (
                       <div className="flex items-center gap-2">
-                        <Button variant="secondary" size="sm" onClick={() => setPicked(allOn ? new Set() : new Set(approvable.map((i) => i.id)))}>{allOn ? "Bỏ chọn" : "Chọn tất cả"}</Button>
-                        <Button size="sm" disabled={busy || chosen.length === 0} onClick={() => void approve(chosen)}>{busy ? "Đang duyệt…" : `Duyệt ${chosen.length || ""} đã chọn`.trim()}</Button>
-                        <Button variant="secondary" size="sm" disabled={busy || chosen.length === 0} onClick={() => setTrashing(true)}>Thùng rác{chosen.length ? ` (${chosen.length})` : ""}</Button>
+                        <Button icon="checkAll" variant="secondary" size="sm" onClick={() => setPicked(allOn ? new Set() : new Set(approvable.map((i) => i.id)))}>{allOn ? "Bỏ chọn" : "Chọn tất cả"}</Button>
+                        <Button icon="check" size="sm" disabled={busy || chosen.length === 0} onClick={() => void approve(chosen)}>{busy ? "Đang duyệt…" : `Duyệt ${chosen.length || ""} đã chọn`.trim()}</Button>
+                        <Button icon="trash" variant="secondary" size="sm" disabled={busy || chosen.length === 0} onClick={() => setTrashing(true)}>Thùng rác{chosen.length ? ` (${chosen.length})` : ""}</Button>
                       </div>
                     ) : null}
                   </div>
@@ -126,7 +126,7 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
                             {why(it) ? <span className="text-amber-700 dark:text-amber-300">{why(it)}</span> : null}
                           </div>
                         </button>
-                        {g.reason === "approval" && it.manage ? <Button variant="secondary" size="sm" disabled={busy} onClick={() => void approve([it.id])}>Duyệt</Button> : null}
+                        {g.reason === "approval" && it.manage ? <Button icon="check" variant="secondary" size="sm" disabled={busy} onClick={() => void approve([it.id])}>Duyệt</Button> : null}
                       </li>
                     ))}
                   </ul>

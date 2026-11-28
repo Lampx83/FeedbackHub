@@ -404,13 +404,13 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
               <span className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted">
                 {fb.approvedAt ? <>Đã duyệt{fb.approvedBy ? ` bởi ${fb.approvedBy}` : ""} ({formatDateTime(fb.approvedAt)}): AI của dự án được phép đọc và xử lý góp ý này.</> : "Chưa duyệt. Nếu dự án bật “cần duyệt”, AI chưa thấy góp ý này — hãy đọc kỹ rồi duyệt."}
               </span>
-              <Button size="sm" variant={fb.approvedAt ? "secondary" : "primary"} disabled={busy} onClick={() => void setApproved(!fb.approvedAt)}>
+              <Button icon={fb.approvedAt ? "x" : "check"} size="sm" variant={fb.approvedAt ? "secondary" : "primary"} disabled={busy} onClick={() => void setApproved(!fb.approvedAt)}>
                 {fb.approvedAt ? "Bỏ duyệt" : "Duyệt để AI xử lý"}
               </Button>
             </div>
             )}
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" onClick={() => void send(null, reply)} disabled={busy || !reply.trim()}>
+              <Button icon="send" size="sm" onClick={() => void send(null, reply)} disabled={busy || !reply.trim()}>
                 {busy ? <Spinner /> : null}
                 Gửi trả lời
               </Button>
@@ -508,7 +508,7 @@ function EditDialog({ fb, onClose, onSaved }: { fb: Detail; onClose: () => void;
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button onClick={() => void save()} disabled={busy || title.trim().length < 4}>
+          <Button icon="save" onClick={() => void save()} disabled={busy || title.trim().length < 4}>
             {busy ? <Spinner /> : null}
             Lưu
           </Button>

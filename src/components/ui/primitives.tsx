@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Icon, type IconName } from "./icons";
 import { KIND_LABEL, STATUS_LABEL, type Kind, type Status } from "@/lib/status";
 
 const inputBase =
@@ -21,6 +22,8 @@ export function Spinner({ className = "" }: { className?: string }) {
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "ghost";
   size?: "sm" | "md";
+  /** Biểu tượng đặt trước chữ (chỉ trang trí). */
+  icon?: IconName;
 };
 
 const VARIANTS = {
@@ -30,7 +33,7 @@ const VARIANTS = {
   ghost: "text-fg hover:bg-surface-2",
 } as const;
 
-export function Button({ variant = "primary", size = "md", className = "", type = "button", ...rest }: ButtonProps) {
+export function Button({ variant = "primary", size = "md", className = "", type = "button", icon, children, ...rest }: ButtonProps) {
   return (
     <button
       type={type}
@@ -38,7 +41,10 @@ export function Button({ variant = "primary", size = "md", className = "", type 
         size === "sm" ? "px-2.5 py-1 text-[13px]" : "px-3.5 py-2 text-sm"
       } ${VARIANTS[variant]} ${className}`}
       {...rest}
-    />
+    >
+      {icon ? <Icon name={icon} size={size === "sm" ? 14 : 16} /> : null}
+      {children}
+    </button>
   );
 }
 
@@ -245,7 +251,7 @@ export function CopyButton({ text, label = "Sao chép", size = "sm" }: { text: s
     timer.current = setTimeout(() => setState("idle"), 2000);
   }
   return (
-    <Button variant="secondary" size={size} onClick={copy}>
+    <Button variant="secondary" size={size} icon={state === "ok" ? "check" : "copy"} onClick={copy}>
       {state === "ok" ? "Đã chép" : state === "fail" ? "Không chép được" : label}
     </Button>
   );

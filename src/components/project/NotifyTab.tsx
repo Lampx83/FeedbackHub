@@ -75,7 +75,7 @@ export function NotifyTab({ project, save, mailConfigured }: { project: ProjectD
           onReset={() => { setOn(project.notify.on); setEmails(project.notify.emails); setHook(project.notify.webhookUrl ?? ""); }}
         />
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          <Button variant="secondary" onClick={() => void test()} disabled={testing || dirty || (!project.notify.emails.length && !project.notify.webhookUrl)}>
+          <Button icon="bell" variant="secondary" onClick={() => void test()} disabled={testing || dirty || (!project.notify.emails.length && !project.notify.webhookUrl)}>
             {testing ? <Spinner /> : null}
             Gửi thử
           </Button>
