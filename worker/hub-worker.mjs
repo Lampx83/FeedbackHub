@@ -262,6 +262,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 // ── Báo cáo lên hub ─────────────────────────────────────────────────────────────────────────
 /** Trường máy dồn lại để gắn vào lần chuyển trạng thái ĐẦU TIÊN sau lượt agent (chi phí, phạm vi…). */
 let pendingFields = {};
+const guard = (kind, detail) => { pendingFields.guardrail = { kind, detail: String(detail || "").replace(/\s+/g, " ").slice(0, 480) }; };
 const takeFields = (extra = {}) => { const f = { ...pendingFields, ...extra }; pendingFields = {}; return f; };
 /** Dữ liệu nghiên cứu của lượt vừa chạy (run + received), gắn vào lần báo ĐẦU TIÊN sau lượt agent như pendingFields. */
 let pendingResearch = null;
@@ -362,9 +363,9 @@ async function deployAndCheck(id) {
 }
 
 // ── Prompt cho agent ────────────────────────────────────────────────────────────────────────
-function buildPrompt(item, project, base, research = null) {
+function buildPrompt(item, project, base, extra = {}, research = null) {
   const tpl = fs.readFileSync(cfg.promptFile || path.join(HERE, "prompt.vi.md"), "utf8");
-  const boundaries = [].concat(cfg.boundaries || []).join("\n\n").trim();
+  const boundaries = [].concat(cfg.boundaries || [], extra.boundaries || []).join("\n\n").trim();
   // Nghiên cứu: chính sách của nhánh hub đã phân cho góp ý này (đối chứng = chuỗi rỗng = hành vi cũ).
   const pol = policyText(research?.assigned, cfg.research?.policies || DEFAULT_POLICIES);
   const policy = pol.text.replaceAll("{{feedbackId}}", item.id);
@@ -378,6 +379,7 @@ function buildPrompt(item, project, base, research = null) {
     baseBranch: base,
     buildCmd: cfg.build ? `chạy \`${cfg.build}\`` : "tự chạy bước dựng/kiểm thử phù hợp của dự án (cấu hình chưa có lệnh dựng riêng)",
     allowedPaths: cfg.allowedPaths?.length ? cfg.allowedPaths.map((p) => `\`${p}\``).join(", ") : "mọi tệp trong kho mã, trừ tệp bí mật",
+    guidance: (extra.guidance || "").trim() || "(Dự án chưa có hướng dẫn riêng.)",
     boundaries: boundaries || "(Ứng dụng này không nêu thêm ranh giới riêng ngoài các điều chung ở trên.)",
   };
   const text = tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => {
@@ -513,6 +515,14 @@ async function runOnce() {
   // `claude -p` chọn điểm truy xuất MỘT LẦN cho cả tiến trình; mỗi lượt chỉ làm một góp ý nên không còn lẫn nhà cung cấp như bản DGXL.
   const provider = item.aiProvider || "claude";
   let env = {}, agent = cfg.agent;
+  // Cấu hình AI-dev từ hub: CHỈ THẮT CHẶT. Ngân sách/thời gian lấy min(hub, trần cục bộ); ranh giới và hướng dẫn chỉ cộng thêm vào prompt.
+  const hw = q.data.project?.worker || {};
+  const hubW = {
+    boundaries: Array.isArray(hw.boundaries) ? hw.boundaries.filter((x) => typeof x === "string" && x.trim()).slice(0, 20) : [],
+    instructions: typeof hw.instructions === "string" ? hw.instructions.slice(0, 4000) : "",
+  };
+  const tighten = (local, hub) => (typeof hub === "number" && Number.isFinite(hub) && hub > 0 ? Math.min(local, hub) : local);
+  agent = { ...agent, budgetUsd: tighten(agent.budgetUsd, hw.budgetUsd), timeoutSec: tighten(agent.timeoutSec, hw.timeoutSec) };
   if (cfg.agent.envFile && fs.existsSync(cfg.agent.envFile)) env = { ...env, ...loadEnvFile(cfg.agent.envFile) };
   if (provider !== "claude") {
     const p = cfg.providers[provider];
@@ -546,7 +556,7 @@ async function runOnce() {
   await say(id, "Trợ lý đã nhận việc này và đang đọc kỹ yêu cầu của bạn.", "progress");
   // Đọc lại góp ý đầy đủ để biết nhánh thí nghiệm (hub phân lúc tạo); lỗi đọc → hành vi cũ, không chặn việc.
   const full = await getFeedback(id).catch(() => null);
-  const built = buildPrompt(item, { name: q.data.project?.name || cfg.project }, base, full?.research || null);
+  const built = buildPrompt(item, { name: q.data.project?.name || cfg.project }, base, { boundaries: hubW.boundaries, guidance: hubW.instructions }, full?.research || null);
   if (Object.keys(built.applied).length) log(`Nghiên cứu: áp chính sách ${JSON.stringify(built.applied)}.`);
 
   const runStartedAt = new Date(Date.now() - 1000);
@@ -610,6 +620,7 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
     if (out.length) {
       log(`CẢNH BÁO PHẠM VI: lượt chạy đụng vào tệp ngoài vùng cho phép: ${out.slice(0, 5).join(", ")}`);
       pendingFields.scopeViolation = out.slice(0, 20).join("\n").slice(0, 2000);
+      guard("scope", `Đụng tệp ngoài vùng cho phép: ${out.slice(0, 5).join(", ")}${out.length > 5 ? ` (+${out.length - 5})` : ""}`);
     }
   }
   // Tệp bí mật bị sửa mà chưa commit → khôi phục ngay.
@@ -634,7 +645,9 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
   const declared = run.declared?.status === "done";
   const status = fb?.status;
   const normalExit = run.code === 0 && !run.timedOut && !run.spawnErr;
+  const FAIL_KIND = { loi: "error", "chua-luu": "unsaved", ngat: run.timedOut ? "timeout" : "interrupted", lech: "diverged", bimat: "protected" };
   const fail = async (tag, note, message) => {
+    if (FAIL_KIND[tag]) guard(FAIL_KIND[tag], note);
     // Giữ mã đã viết ở một nhánh để người phụ trách xem; kho về đúng mốc cũ; cây làm việc sạch.
     shelveDirty(tag, dirtyBefore);
     const br = hasCommit ? preserve(id, `-${tag}`, newSha) : null;
@@ -704,7 +717,9 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     if (hubLevel !== level) log(`Hub đặt deliver=${hubLevel} nhưng maxDeliver cục bộ=${cfg.maxDeliver} → giao theo "${level}".`);
   } catch (e) { log(`Không đọc được mức giao từ hub (${e.message}) → dùng "branch".`); }
 
+  const REJECT_KIND = { "-loi-dung": "build", "-khong-sao-luu": "backup" };
   const reject = async (tag, note, message) => {
+    if (REJECT_KIND[tag]) guard(REJECT_KIND[tag], note);
     const br = preserve(id, tag, newSha);
     restoreBase(base, prev);
     await report(id, "awaiting_user", { note: `${note} Mã được giữ ở nhánh ${br}.`, message: { body: message } });
@@ -725,6 +740,7 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     const verify = await verifyClaim(expected, { allowCmd: false });
     if (verify === "fail") {
       log(`✗ ${id}: kiểm chứng THẤT BẠI (nhánh).`);
+      guard("verify", "Không tìm thấy thay đổi mà trợ lý báo là đã làm (bản dựng nhánh).");
       const br = preserve(id, "", newSha);
       restoreBase(base, prev);
       await report(id, "awaiting_user", {
@@ -779,6 +795,7 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     const verify = await verifyClaim(expected, { allowCmd: true });
     if (verify === "fail") {
       log(`✗ ${id}: kiểm chứng THẤT BẠI sau triển khai.`);
+      guard("verify", "Không tìm thấy thay đổi mà trợ lý báo là đã làm (sau triển khai).");
       await report(id, "awaiting_user", {
         note: "Hệ thống KHÔNG tìm thấy thay đổi mà trợ lý báo là đã làm. Yêu cầu được mở lại để kiểm tra.",
         message: { kind: "system", body: "Đã kiểm tra lại trên hệ thống thật và KHÔNG thấy thay đổi như trợ lý báo cáo. Yêu cầu được mở lại, chưa coi là hoàn thành." },
@@ -803,6 +820,7 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     log("✗✗ NGHIÊM TRỌNG: quay về bản cũ vẫn không lên. CẦN NGƯỜI XỬ LÝ NGAY.");
     note = "NGHIÊM TRỌNG: triển khai hỏng và quay lui cũng không cứu được. Cần xử lý thủ công ngay.";
   }
+  guard("rollback", note);
   await report(id, "awaiting_user", {
     note,
     message: { body: "Bản cập nhật gặp sự cố nên hệ thống đã được đưa về trạng thái trước đó; thay đổi của bạn chưa được áp dụng. Người phụ trách sẽ kiểm tra." },

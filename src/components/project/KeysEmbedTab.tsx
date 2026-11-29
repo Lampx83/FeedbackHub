@@ -179,7 +179,7 @@ function SigningSecret({ project }: { project: ProjectData }) {
             </Button>
           </div>
         ) : (
-          <Button variant="secondary" onClick={reveal} disabled={busy}>
+          <Button icon={busy ? undefined : "eye"} variant="secondary" onClick={reveal} disabled={busy}>
             {busy ? <Spinner /> : null}
             Hiện khoá ký token
           </Button>
@@ -187,7 +187,7 @@ function SigningSecret({ project }: { project: ProjectData }) {
         {error ? <Alert tone="error" className="mt-3">{error}</Alert> : null}
         <div className="mt-4 border-t border-line pt-4">
           <Alert tone="warn">Đổi khoá làm MỌI token đã ký bằng khoá cũ hỏng ngay: nút góp ý trên ứng dụng sẽ ngừng hoạt động cho tới khi bạn cập nhật khoá mới vào máy chủ ứng dụng.</Alert>
-          <Button variant="danger" className="mt-3" onClick={() => setRotating(true)}>
+          <Button icon="refresh" variant="danger" className="mt-3" onClick={() => setRotating(true)}>
             Đổi khoá ký token…
           </Button>
         </div>

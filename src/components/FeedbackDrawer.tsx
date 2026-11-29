@@ -6,9 +6,9 @@ import { api } from "./api";
 import { formatBytes, formatDateTime } from "./format";
 import { useLoader } from "./useLoader";
 import { ACTOR_LABEL, ROLE_LABEL, SOURCE_LABEL, VERDICT_LABEL, VERIFY_LABEL } from "./labels";
-import { ConfirmDialog, useOverlay } from "./ui/Modal";
-import { Alert, Badge, Button, KindBadge, Spinner, StatusBadge, Textarea } from "./ui/primitives";
-import { HUMAN_SETTABLE, STATUS_LABEL, type Status } from "@/lib/status";
+import { ConfirmDialog, Modal, useOverlay } from "./ui/Modal";
+import { Alert, Badge, Button, Field, Input, KindBadge, Select, Spinner, StatusBadge, Textarea } from "./ui/primitives";
+import { GUARDRAIL_LABEL, HUMAN_SETTABLE, KINDS, KIND_LABEL, PRIORITIES, PRIORITY_LABEL, type GuardrailKind, STATUS_LABEL, type Priority, type Status } from "@/lib/status";
 
 type Message = { id: string; role: string; authorName: string | null; body: string; kind: string; createdAt: string };
 type FbEvent = { id: string; kind: string; fromStatus: string | null; toStatus: string | null; actor: string; detail: unknown; createdAt: string };
@@ -37,11 +37,15 @@ export type Detail = {
   agentRuns: number;
   costUsd: number;
   rolledBack: boolean;
+  guardrailKind?: string | null;
+  guardrailDetail?: string | null;
+  guardrailAt?: string | null;
   verifyResult: string | null;
   userVerdict: string | null;
   approvedAt: string | null;
   approvedBy: string | null;
   successCriteria: string | null;
+  priority: string | null;
   planApproval: string | null;
   aiModel: string | null;
   claimedBy: string | null;
@@ -96,6 +100,11 @@ function eventText(e: FbEvent): string {
     const d = e.detail as { approved?: boolean; by?: string } | null;
     return d?.approved ? `Đã duyệt${d.by ? ` bởi ${d.by}` : ""} — AI được phép xử lý` : "Bỏ duyệt";
   }
+  if (e.kind === "edited") {
+    const d = e.detail as { by?: string; fields?: string[] } | null;
+    const names: Record<string, string> = { title: "tiêu đề", body: "nội dung", kind: "loại", priority: "mức ưu tiên" };
+    return `Đã sửa ${(d?.fields ?? []).map((f) => names[f] ?? f).join(", ") || "góp ý"}${d?.by ? ` bởi ${d.by}` : ""}`;
+  }
   if (e.kind === "webhook_fail") return "Gửi webhook cho ứng dụng thất bại";
   return e.kind;
 }
@@ -105,12 +114,14 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
   const titleId = useId();
   useOverlay(true, onClose, panel);
 
-  const { data, error, reload: load } = useLoader<{ feedback: Detail; canManage?: boolean }>(`/api/admin/feedback/${id}`, 15000);
+  const { data, error, reload: load } = useLoader<{ feedback: Detail; canManage?: boolean; canWrite?: boolean }>(`/api/admin/feedback/${id}`, 15000);
   const fb = data?.feedback ?? null;
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const timeline = useRef<HTMLDivElement>(null);
 
   async function setApproved(approved: boolean) {
@@ -178,6 +189,16 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
             ) : null}
           </div>
           <div className="-mr-1 flex shrink-0 items-center gap-0.5">
+          {fb && data?.canManage ? (
+            <>
+              <button type="button" onClick={() => setEditing(true)} aria-label="Sửa góp ý" title="Sửa góp ý" className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-fg">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>
+              </button>
+              <button type="button" onClick={() => setDeleting(true)} aria-label="Chuyển vào thùng rác" title="Chuyển vào thùng rác" className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-danger">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" /></svg>
+              </button>
+            </>
+          ) : null}
           {onPrev || onNext ? (
             <>
               <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Góp ý trước (k)" title="Góp ý trước (k)" className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent">
@@ -201,6 +222,15 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
           {!fb && !error ? <p className="p-8 text-center text-sm text-muted">Đang tải…</p> : null}
           {fb ? (
             <>
+              {fb.guardrailKind ? (
+                <div className="px-5 pt-4">
+                  <Alert tone="warn">
+                    <p className="font-medium">🚧 Hàng rào an toàn đã chặn lượt AI: {GUARDRAIL_LABEL[fb.guardrailKind as GuardrailKind] ?? fb.guardrailKind}</p>
+                    {fb.guardrailDetail ? <p className="mt-1 whitespace-pre-wrap break-words text-[13px]">{fb.guardrailDetail}</p> : null}
+                    {fb.guardrailAt ? <p className="mt-1 text-[12px] opacity-80">{formatDateTime(fb.guardrailAt)} · xem tin nhắn hệ thống bên dưới để biết nhánh giữ mã (nếu có).</p> : null}
+                  </Alert>
+                </div>
+              ) : null}
               <Section title="Nội dung">
                 <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{fb.body || <span className="text-muted">Không có mô tả chi tiết.</span>}</p>
                 <dl className="mt-3">
@@ -246,6 +276,7 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
                       <code className="font-mono text-[13px]">{fb.contentRef}</code>
                     </Row>
                   ) : null}
+                  {fb.priority ? <Row label="Mức ưu tiên">{PRIORITY_LABEL[fb.priority as Priority] ?? fb.priority}</Row> : null}
                   {fb.successCriteria ? <Row label="Tiêu chí hoàn thành">{fb.successCriteria}</Row> : null}
                 </dl>
                 {hasSuggestion ? (
@@ -358,37 +389,73 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
           ) : null}
         </div>
 
-        {fb && data?.canManage === false ? (
+        {fb && data?.canWrite === false ? (
           <div className="border-t border-line bg-surface px-5 py-3 text-[13px] text-muted">Bạn chỉ có quyền xem dự án này — không trả lời hay đổi trạng thái được.</div>
         ) : fb ? (
           <div className="space-y-2.5 border-t border-line bg-surface px-5 py-3">
             {actionError ? <Alert tone="error">{actionError}</Alert> : null}
             <Textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Trả lời người gửi (hiện trong luồng trao đổi và gửi webhook cho ứng dụng)…" rows={2} aria-label="Trả lời người gửi" className="min-h-16 resize-y" />
+            {data?.canManage === false ? (
+              <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-[13px] text-muted">
+                {fb.approvedAt ? "Yêu cầu đã được duyệt." : "Yêu cầu chưa được duyệt."} Vai trò của bạn trả lời được; duyệt và đổi trạng thái do quản trị dự án làm.
+              </p>
+            ) : (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/50 px-3 py-2">
               <span className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted">
                 {fb.approvedAt ? <>Đã duyệt{fb.approvedBy ? ` bởi ${fb.approvedBy}` : ""} ({formatDateTime(fb.approvedAt)}): AI của dự án được phép đọc và xử lý góp ý này.</> : "Chưa duyệt. Nếu dự án bật “cần duyệt”, AI chưa thấy góp ý này — hãy đọc kỹ rồi duyệt."}
               </span>
-              <Button size="sm" variant={fb.approvedAt ? "secondary" : "primary"} disabled={busy} onClick={() => void setApproved(!fb.approvedAt)}>
+              <Button icon={fb.approvedAt ? "x" : "check"} size="sm" variant={fb.approvedAt ? "secondary" : "primary"} disabled={busy} onClick={() => void setApproved(!fb.approvedAt)}>
                 {fb.approvedAt ? "Bỏ duyệt" : "Duyệt để AI xử lý"}
               </Button>
             </div>
+            )}
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button size="sm" onClick={() => void send(null, reply)} disabled={busy || !reply.trim()}>
+              <Button icon="send" size="sm" onClick={() => void send(null, reply)} disabled={busy || !reply.trim()}>
                 {busy ? <Spinner /> : null}
                 Gửi trả lời
               </Button>
-              <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
-              <span className="text-[13px] text-muted">Đổi trạng thái:</span>
-              {HUMAN_SETTABLE.map((s) => (
-                <Button key={s} size="sm" variant={fb.status === s ? "primary" : "secondary"} disabled={busy || fb.status === s} onClick={() => pickStatus(s)}>
-                  {STATUS_LABEL[s]}
-                </Button>
-              ))}
+              {data?.canManage === false ? null : (
+                <>
+                  <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
+                  <span className="text-[13px] text-muted">Đổi trạng thái:</span>
+                  {HUMAN_SETTABLE.map((s) => (
+                    <Button key={s} size="sm" variant={fb.status === s ? "primary" : "secondary"} disabled={busy || fb.status === s} onClick={() => pickStatus(s)}>
+                      {STATUS_LABEL[s]}
+                    </Button>
+                  ))}
+                </>
+              )}
             </div>
           </div>
         ) : null}
       </div>
 
+      {fb && editing ? (
+        <EditDialog
+          fb={fb}
+          onClose={() => setEditing(false)}
+          onSaved={async () => {
+            setEditing(false);
+            await load();
+            onChanged();
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={deleting}
+        danger
+        title="Chuyển góp ý này vào thùng rác?"
+        message="Góp ý biến mất khỏi bảng và AI không còn thấy. Bạn khôi phục lại hoặc xoá hẳn được ở trang Thùng rác."
+        confirmLabel="Chuyển vào thùng rác"
+        onCancel={() => setDeleting(false)}
+        onConfirm={async () => {
+          const r = await api(`/api/admin/feedback/${id}`, { method: "DELETE" });
+          if (!r.ok) return r.error;
+          setDeleting(false);
+          onChanged();
+          onClose();
+        }}
+      />
       <ConfirmDialog
         open={rejecting}
         danger
@@ -406,5 +473,78 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
         }}
       />
     </div>
+  );
+}
+
+/** Sửa nội dung góp ý: tiêu đề, mô tả, loại, mức ưu tiên (quản trị dự án). Mỗi lần sửa ghi một dòng vào nhật ký của góp ý. */
+function EditDialog({ fb, onClose, onSaved }: { fb: Detail; onClose: () => void; onSaved: () => void | Promise<void> }) {
+  const [title, setTitle] = useState(fb.title);
+  const [body, setBody] = useState(fb.body ?? "");
+  const [kind, setKind] = useState(fb.kind);
+  const [priority, setPriority] = useState(fb.priority ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const r = await api(`/api/admin/feedback/${fb.id}`, {
+      method: "PATCH",
+      body: { title: title.trim(), body: body.trim() ? body : null, kind, priority: priority || null },
+    });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    await onSaved();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={busy ? () => {} : onClose}
+      title="Sửa góp ý"
+      description="Người gửi vẫn thấy bản đã sửa. Lịch sử sửa nằm trong nhật ký của góp ý."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Huỷ
+          </Button>
+          <Button icon="save" onClick={() => void save()} disabled={busy || title.trim().length < 4}>
+            {busy ? <Spinner /> : null}
+            Lưu
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Tiêu đề">
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+        </Field>
+        <Field label="Mô tả chi tiết">
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={7} className="resize-y" />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Loại">
+            <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Mức ưu tiên">
+            <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
+              <option value="">Chưa đặt</option>
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABEL[p]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {error ? <Alert tone="error">{error}</Alert> : null}
+      </div>
+    </Modal>
   );
 }

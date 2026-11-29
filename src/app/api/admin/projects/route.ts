@@ -18,7 +18,7 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
     select: {
       id: true, slug: true, name: true, mode: true, deliver: true, anonymousSubmit: true,
-      allowedOrigins: true, workerSeenAt: true, createdAt: true,
+      allowedOrigins: true, workerSeenAt: true, widgetSeenAt: true, widgetOrigin: true, createdAt: true,
       _count: { select: { feedback: true } },
     },
   });

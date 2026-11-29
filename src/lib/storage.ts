@@ -46,3 +46,11 @@ export async function removeProjectFiles(projectSlug: string) {
   if (!projectSlug || projectSlug.includes("..") || !abs.startsWith(root + path.sep)) return;
   await rm(abs, { recursive: true, force: true }).catch(() => {});
 }
+
+/** Xoá một tệp đã lưu (khi xoá góp ý). Đường dẫn phải nằm trong thư mục dữ liệu; lỗi bị nuốt (tệp đã mất cũng không sao). */
+export async function removeStoredFile(rel: string) {
+  const root = path.resolve(dataDir());
+  const abs = path.resolve(root, rel);
+  if (!abs.startsWith(root + path.sep)) return;
+  await rm(abs, { force: true }).catch(() => {});
+}

@@ -118,10 +118,11 @@ Header: `Authorization: Bearer $KEY` (khoá `fhk_w_…`, `fhk_r_…` hoặc `fhk
 Danh sách dự án kèm `counts` (số góp ý theo trạng thái). Operator thấy tất cả; worker chỉ thấy dự án của mình.
 
 ### `GET /machine/queue`
-Hàng đợi của worker: góp ý `pending`/`reviewing` **không phải** `question`, cũ trước, tối đa 50, kèm tệp đính kèm.
+Hàng đợi của worker: góp ý `pending`/`reviewing` **không phải** `question`, xếp theo `priority` (`urgent` → `high` → `normal`/chưa đặt → `low`), cùng mức thì cũ trước, tối đa 50, kèm tệp đính kèm. `project.worker` = cấu hình AI-dev do quản trị dự án đặt (`features.worker`: `budgetUsd`, `timeoutSec`, `instructions`, `boundaries`); worker chỉ dùng để **thắt chặt** (min với trần cục bộ, cộng thêm ranh giới/hướng dẫn vào prompt), không nới được quyền. Không có trong cấu hình công khai của widget.
 
 ```json
-{ "project": { "slug": "my-app", "name": "…", "mode": "execute", "deliver": "branch", "models": ["claude-sonnet-5"] },
+{ "project": { "slug": "my-app", "name": "…", "mode": "execute", "deliver": "branch", "models": ["claude-sonnet-5"],
+               "worker": { "budgetUsd": null, "timeoutSec": null, "instructions": "", "boundaries": [] } },
   "items": [ { "id": "…", "title": "…", "body": "…", "status": "pending", "kind": "function", "attachments": [ … ] } ],
   "stopRequested": ["id-cần-cắt"] }
 ```
@@ -129,11 +130,13 @@ Hàng đợi của worker: góp ý `pending`/`reviewing` **không phải** `ques
 - Khoá **worker** + dự án ở `collect` ⇒ `items` và `stopRequested` **luôn rỗng** (worker thoát ngay, không tốn token).
 - `?kind=question` ⇒ hàng đợi **Hỏi đáp** (`pending`, `kind=question`), độc lập với chế độ dự án.
 - Gọi bằng khoá worker cập nhật `workerSeenAt`.
+- Ứng dụng nhúng gọi bằng token người dùng **đã qua kiểm chữ ký** cập nhật `widgetSeenAt` và `widgetOrigin` (origin của lời gọi) — dấu hiệu “đã tích hợp” hiện ở Dự án; `GET /api/admin/projects` trả hai trường này.
 
 **Cổng duyệt.** Dự án bật `features.requireApproval` thì khoá **worker** và **reader** chỉ thấy góp ý **đã duyệt** (`approvedAt != null`): danh sách, hàng đợi (`stopRequested` cũng vậy) và mọi route theo id (đọc, nhận, nhắn tin, đổi trạng thái…) trả `403 "Góp ý này chưa được quản trị dự án duyệt"` với góp ý chưa duyệt. Khoá **operator** không bị chặn. Duyệt là quyết định của con người (xem §3); máy không có đường nào đặt `approvedAt`. Hàng đợi Hỏi đáp (`?kind=question`) không qua cổng này.
 
 **Người quyết định (admin, chỉ phiên đăng nhập / token cá nhân; khoá máy → 401).**
 - `GET /api/admin/inbox[?project=slug]` → `{ counts: {approval, check, stuck, stale, total}, items: [{id, reason, title, kind, status, reporterName, createdAt, updatedAt, project, manage, detail?}] }`. Gom góp ý đang chờ một người ra tay, ràng theo dự án tài khoản được thấy: `approval` (chưa duyệt, dự án bật cổng), `check` (kiểm chứng trượt / sửa ngoài phạm vi / đã hoàn tác, 14 ngày gần đây), `stuck` (đang làm quá 2 giờ), `stale` (đã được phép nhưng chờ nhận quá 3 ngày). Mỗi góp ý chỉ hiện một lần, ở lý do khẩn nhất; tối đa 50 mỗi nhóm; `manage` cho biết tài khoản có quyền xử lý.
+- `POST /api/admin/feedback { project, title, desired, criteria, kind?, priority?, context?, pagePath?, requirePlan? }` → `{ ok, feedback: {id, title, status, priority} }`. Người điều phối (BA) tạo **yêu cầu chỉnh sửa** trực tiếp, không qua widget. Cần quyền quản trị **dự án đó** (người chỉ xem 403, dự án không được gán 404; khoá máy 401). `desired` (hành vi mong muốn, ≥10 ký tự) và `criteria` (tiêu chí chấp nhận, ≥5 ký tự, lưu vào `successCriteria`) bắt buộc; `kind` mặc định `function`; `priority` = `low|normal|high|urgent` (mặc định `normal`, chỉ người quản trị thấy); `pagePath` chỉ nhận đường dẫn nội bộ. Nội dung lưu theo mẫu «Bối cảnh / Hành vi mong muốn». Nguồn `board`, người gửi là chính tài khoản tạo (vai trò `console`). **Tạo không đồng nghĩa với duyệt**: yêu cầu vẫn qua cổng duyệt của dự án.
 - `POST /api/admin/feedback/bulk { ids: [≤100], approved: boolean }` → `{ changed, skipped: [{id, reason}] }`. Duyệt/bỏ duyệt nhiều góp ý; quyền kiểm **từng dự án** (cần quản trị dự án đó), góp ý ngoài quyền hoặc đã ở đúng trạng thái được liệt kê ở `skipped`, không làm hỏng cả lượt. Mỗi góp ý ghi một sự kiện `approval` (`detail.bulk = true`).
 - Quy tắc tự duyệt (`features.autoApproveRoles`): người gửi có `role` khớp thì góp ý được duyệt ngay lúc tạo, `approvedBy = "tự động (quy tắc)"`, sự kiện `approval` mang `detail.rule`. Không áp cho góp ý `source` = `system`/`import`. Chỉ quản trị dự án đặt được; máy không đặt được.
 
@@ -165,7 +168,7 @@ Sửa/xoá một tin **do máy ghi** (`role` `ai` hoặc `system`) — để b�
   "message": { "role": "ai", "kind": "chat", "body": "Đã đổi đáp án câu 12 thành Hà Nội." },
   "fields": { "expectedString": "Hà Nội", "verifyResult": "pass", "addCostUsd": 0.5, "addAgentRuns": 1 } }
 ```
-`to`: bất kỳ trong sáu trạng thái. `fields` (đều tuỳ chọn): `expectedString`, `verifyResult` (`pass`\|`fail`\|`skipped`), `scopeViolation`, `rolledBack`, `codeDoneAt`, `addCostUsd`, `addAgentRuns`, `clearStop`, `aiModelRun` (mô hình THẬT đã chạy), `agentVersion`, `promptHash`. `research` (tuỳ chọn, [RESEARCH.md](RESEARCH.md)): `run` (số liệu một lượt chạy → sự kiện `run`) và `received: [{ key, arm, how }]` (điều kiện thực nhận; chỉ cho thí nghiệm góp ý đã được phân, giữ lần đầu). Ghi nhận sai → `400` kèm `transitioned: true` (trạng thái VẪN đã đổi). Máy không đổi được nhánh đã phân. **Cố ý không có** `userVerdict` và `planApproval` — phán quyết của người, máy không đặt được (trường lạ bị bỏ qua).
+`to`: bất kỳ trong sáu trạng thái. `fields` (đều tuỳ chọn): `expectedString`, `verifyResult` (`pass`\|`fail`\|`skipped`), `scopeViolation`, `guardrail` (`{ kind, detail }`, `null` để xoá; kind ∈ scope\|protected\|build\|verify\|timeout\|interrupted\|diverged\|unsaved\|backup\|rollback\|error — lưu thành `guardrailKind/Detail/At`, người gửi không thấy, tự xoá khi worker nhận việc lại, và gửi thông báo đẩy/email/webhook `feedback.guardrail`), `rolledBack`, `codeDoneAt`, `addCostUsd`, `addAgentRuns`, `clearStop`. **Cố ý không có** `userVerdict` và `planApproval` — phán quyết của người, máy không đặt được (trường lạ bị bỏ qua). Thêm cho nghiên cứu: `fields.aiModelRun` (mô hình THẬT đã chạy), `fields.agentVersion`, `fields.promptHash`; `research` (tuỳ chọn, [RESEARCH.md](RESEARCH.md)): `run` (số liệu một lượt chạy → sự kiện `run`) và `received: [{ key, arm, how }]` (điều kiện thực nhận; chỉ cho thí nghiệm góp ý đã được phân, giữ lần đầu). Ghi nhận sai → `400` kèm `transitioned: true` (trạng thái VẪN đã đổi). Máy không đổi được nhánh đã phân.
 
 ### `POST /machine/feedback/{id}/attachments` · `GET /machine/feedback/{id}/attachments/{aid}`
 Đính kèm tệp (multipart `file`) và tải tệp. AI **phải đọc** tệp đính kèm trước khi làm.
@@ -191,13 +194,14 @@ Cookie `hub_session` (đăng nhập `POST /api/admin/login { email, password }`,
 |---|---|
 | Quản trị toàn hub (`superAdmin`) | Mọi dự án; tạo/xoá dự án; khoá operator; quản lý tài khoản |
 | `manager` (Quản trị dự án) | Chỉ dự án được gán: xem + trả lời/đổi trạng thái góp ý, cài đặt, khoá worker/reader, khoá ký. **Không** xoá dự án |
+| `analyst` (Điều phối yêu cầu / BA) | Chỉ dự án được gán: như `viewer`, thêm **tạo yêu cầu** (`POST /api/admin/feedback`) và **trả lời** (`PATCH` chỉ có `message`). **Không** duyệt/bỏ duyệt, đổi trạng thái (`PATCH` có `status`/`approved` → 403), duyệt hàng loạt, cài đặt, khoá; không thấy khoá |
 | `viewer` (Chỉ xem) | Chỉ dự án được gán: đọc góp ý và tệp đính kèm (ghi → 403; không thấy khoá) |
 
 Dự án không được gán trả **404** (như không tồn tại). Danh sách `projects`/`feedback` chỉ gồm dự án được phép; `GET /projects` kèm `myRole`, `GET /feedback/{id}` kèm `canManage`.
 
 | Route | Việc |
 |---|---|
-| `POST /api/admin/login` · `POST /api/admin/logout` · `GET /api/admin/me` | Phiên (`me` kèm `superAdmin`) |
+| `POST /api/admin/login` · `POST /api/admin/google` · `POST /api/admin/logout` · `GET /api/admin/me` | Phiên (`me` kèm `superAdmin`). `google { credential }`: ID token từ Google Identity Services, khớp email với tài khoản đã có (không tự tạo); `404` khi chưa đặt `HUB_GOOGLE_CLIENT_ID`, `401` khi token sai/tài khoản chưa có |
 | `POST /api/admin/me/password` `{ current, next }` | Tự đổi mật khẩu (≥ 10 ký tự, phải đúng mật khẩu hiện tại, 5 lần/10 phút). Mọi phiên khác bị đăng xuất, phiên này được cấp lại |
 | `GET/POST /api/admin/me/tokens` · `DELETE /api/admin/me/tokens/{id}` | **Token cá nhân** (`fhk_a_…`) cho CLI/script/Claude Code, thay mật khẩu. `POST { label, days?=90 (1–365) }` trả token **một lần**; `GET` chỉ liệt kê token còn hiệu lực (không lộ giá trị). Dùng: `Authorization: Bearer fhk_a_…` ở mọi route quản trị — **đúng quyền của chủ tài khoản** (viewer vẫn chỉ xem). Cấp/thu hồi/đổi mật khẩu **chỉ qua cookie đăng nhập**, token không làm được. Đổi/đặt lại mật khẩu hoặc khoá tài khoản thu hồi mọi token của người đó |
 | `GET/POST /api/admin/users` | Chỉ quản trị toàn hub. Liệt kê / tạo tài khoản `{ email, name, password, superAdmin?=false, memberships?: [{ slug, role: "manager"\|"viewer" }] }` |
@@ -208,6 +212,10 @@ Dự án không được gán trả **404** (như không tồn tại). Danh sác
 | `POST /api/admin/projects/{slug}/keys` `{ label, scope?: "worker" \| "reader" }` | Cấp khoá worker (mặc định) hoặc khoá chỉ đọc (hiện một lần) |
 | `GET/POST /api/admin/keys` · `DELETE /api/admin/keys/{id}` | Khoá operator: liệt kê / cấp (chỉ quản trị toàn hub). `DELETE` thu hồi mọi khoá: khoá dự án do `manager` của dự án đó, khoá operator do quản trị toàn hub |
 | `GET /api/admin/feedback` · `GET/PATCH /api/admin/feedback/{id}` | Bảng góp ý (lọc `project`, `status`, `kind`, `q`, `approval=approved\|pending`; `sort=new\|old\|updated`; `limit` 1–1000, mặc định 100; `format=csv` tải tối đa 5000 dòng theo cùng bộ lọc, UTF-8 có BOM, ô bắt đầu bằng `= + - @` được thêm `'` phía trước để chống CSV injection), chi tiết, trả lời/đổi trạng thái. `PATCH { approved: true\|false }` = duyệt / bỏ duyệt (cần quyền `manager`; ghi sự kiện `approval`, đặt `approvedAt`/`approvedBy`) |
+| `PATCH /api/admin/feedback/{id}` (sửa nội dung) | Ngoài `status`/`message`/`approved`, quản trị dự án gửi được `title` (4–200), `body` (hoặc `null`), `kind`, `priority` (hoặc `null`) để sửa nội dung; mỗi lần sửa ghi sự kiện `edited` vào nhật ký góp ý và một dòng `feedback.edit` vào nhật ký hệ thống (`AuditLog`). BA / người chỉ xem → `403` |
+| `DELETE /api/admin/feedback/{id}` | Chuyển góp ý vào **thùng rác** (`deletedAt`), chỉ quản trị dự án. Góp ý trong thùng rác ẩn khỏi mọi truy vấn thường — bảng góp ý, hộp "cần quyết định", thống kê, **API của worker/MCP** (ẩn ngay ở lớp Prisma, không phụ thuộc từng route). `409` nếu AI đang xử lý (worker giữ lượt trong 3 giờ gần đây) |
+| `GET /api/admin/feedback/trash[?project=slug]` | Thùng rác của các dự án bạn quản trị (mới bỏ vào trước, ≤300), kèm `deletedAt`/`deletedBy`. Người chỉ xem / BA nhận danh sách rỗng |
+| `POST /api/admin/feedback/trash { ids: [≤100], action: "trash"\|"restore"\|"purge" }` | Chọn nhiều: bỏ vào thùng rác / khôi phục / **xoá hẳn** (chỉ góp ý đã ở trong thùng rác; xoá cả trao đổi, nhật ký, tệp đính kèm — không hoàn tác). Quyền kiểm từng dự án; mục bị bỏ qua nằm ở `skipped[{id, reason}]`. Mỗi việc ghi `feedback.trash` / `feedback.restore` / `feedback.purge` vào `AuditLog` |
 
 | `GET /api/admin/stats?days=30&project=<slug>` | Số liệu cho **Tổng quan** (`days` 7–180): `kpi` (đang mở, chờ người gửi, lỗi đang mở, mới tạo so kỳ trước, đã xong, thời gian xử lý trung bình, chờ duyệt), `series` theo ngày (giờ Việt Nam), `byStatus`, `byKind`, `byProject`, `attention`, `recent`. Luôn ràng theo dự án được phép; câu hỏi thuần không tính vào việc đang mở |
 | `GET /api/admin/notifications` · `POST …/notifications/seen` | Chuông thông báo: góp ý mới + trả lời của người gửi (30 ngày), kèm số chưa đọc; `seen` đánh dấu đã đọc cho tài khoản |

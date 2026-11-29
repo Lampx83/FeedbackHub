@@ -53,7 +53,7 @@ export function AccountPanel({ name, email, superAdmin, projects }: { name: stri
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {projects.map((p) => (
                   <li key={p.slug} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                    <Link href={p.role === "Chỉ xem" ? `/board?project=${encodeURIComponent(p.slug)}` : `/projects/${p.slug}`} className="font-medium hover:underline">
+                    <Link href={(p.role === "Chỉ xem" || p.role === "Điều phối yêu cầu (BA)") ? `/board?project=${encodeURIComponent(p.slug)}` : `/projects/${p.slug}`} className="font-medium hover:underline">
                       {p.name}
                     </Link>
                     <Badge className="bg-surface-2 text-muted ring-1 ring-inset ring-line">{p.role}</Badge>
@@ -78,7 +78,7 @@ export function AccountPanel({ name, email, superAdmin, projects }: { name: stri
             </Field>
             {error ? <Alert tone="error">{error}</Alert> : null}
             {done ? <Alert tone="ok">Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.</Alert> : null}
-            <Button type="submit" disabled={busy || !valid}>
+            <Button icon="save" type="submit" disabled={busy || !valid}>
               {busy ? <Spinner /> : null}
               Đổi mật khẩu
             </Button>
@@ -139,7 +139,7 @@ function TokensCard() {
             <option value={365}>1 năm</option>
           </select>
         </Field>
-        <Button type="submit" disabled={busy || label.trim().length < 2}>
+        <Button icon="plus" type="submit" disabled={busy || label.trim().length < 2}>
           {busy ? <Spinner /> : null}
           Cấp token
         </Button>
@@ -159,7 +159,7 @@ function TokensCard() {
                   Hết hạn {new Date(t.expiresAt).toLocaleDateString("vi-VN")} · {t.lastUsedAt ? `dùng ${timeAgo(t.lastUsedAt)}` : "chưa dùng"}
                 </div>
               </div>
-              <Button variant="secondary" onClick={() => void revoke(t.id)}>
+              <Button icon="x" variant="secondary" onClick={() => void revoke(t.id)}>
                 Thu hồi
               </Button>
             </li>

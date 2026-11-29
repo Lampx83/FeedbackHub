@@ -37,6 +37,7 @@ Lược đồ đầy đủ ở [`prisma/schema.prisma`](../prisma/schema.prisma)
 |---|---|
 | `Project` | Một ứng dụng chủ: khoá ký token (mã hoá), tên miền được phép, vai trò, chế độ, loại góp ý, tính năng, theme, webhook. |
 | `Feedback` | Một góp ý. Trường lõi + ngữ cảnh + đo lường + kiểm chứng (mục 2.1). |
+| `AuditLog` | Nhật ký việc người làm trên dữ liệu (sửa nội dung, bỏ vào thùng rác, khôi phục, xoá hẳn góp ý): người làm, dự án, đối tượng, tóm tắt. Tách khỏi `Feedback` nên còn lại sau khi góp ý bị xoá hẳn; chỉ thêm. |
 | `Message` | Luồng trao đổi của góp ý: `role` (`user`/`admin`/`ai`), `kind` (`chat`/`progress`/`system`). |
 | `Attachment` | Tệp đính kèm (lưu trên đĩa, `HUB_DATA_DIR`). |
 | `Event` | Nhật ký sự kiện (`created`, `status`, `webhook_fail`, `approval`; nghiên cứu: `assigned`, `received`, `exposure`, `verdict`, `run`) kèm `actor`. Nguồn để tính mọi chỉ số. |
@@ -87,6 +88,7 @@ Hub **không có bảng người dùng cuối**: danh tính người gửi do �
 | `expectedString` | Chuỗi chữ AI **khai trước** mà sau khi lên thật PHẢI xuất hiện trong bản đang chạy. |
 | `verifyResult` (`pass`/`fail`/`skipped`) và `verifiedAt` | Do **script worker** đặt, không do AI tự đặt. |
 | `scopeViolation` | Ghi nếu lượt chạy đụng tệp ngoài phạm vi cho phép. |
+| `guardrailKind/Detail/At` | Hàng rào an toàn đã chặn hoặc cảnh báo lượt chạy gần nhất (phạm vi, tệp bảo vệ, dựng thử, kiểm chứng, quá hạn, sao lưu, quay lui…). Hiện thành banner trên thẻ yêu cầu và ở hộp «Cần kiểm lại»; đồng thời gửi thông báo cho quản trị dự án. Xoá khi worker nhận việc lại. |
 | `userVerdict` (`accepted`/`rejected`) và `userVerdictAt` | Phán quyết của **người gửi** sau khi thay đổi lên thật. Chỉ người gửi đặt được; **máy không có quyền đặt** (API từ chối trường này), vì máy tự điền là nguỵ tạo bằng chứng. |
 
 **Nghiên cứu** ([RESEARCH.md](RESEARCH.md)): `research` (`consentVersion`, `assigned` do hub phân lúc tạo, `received` = điều kiện người gửi THỰC NHẬN) · `aiModelRun` (mô hình thật đã chạy, khác `aiModel` được yêu cầu) · `agentVersion` · `promptHash`. Không trả cho người gửi thường. Mỗi lần nghiệm thu ghi sự kiện `verdict`.
@@ -177,6 +179,8 @@ Bật `anonymousSubmit` trên dự án. Không token; gọi kèm header `X-Hub-P
 Tách khỏi `adminRoles` (vai trò của người dùng cuối trong ứng dụng chủ). Tài khoản đăng nhập hub có thể là:
 - **Quản trị toàn hub** (`AdminUser.superAdmin`): mọi dự án, tài khoản, khoá operator, tạo/xoá dự án. Tài khoản có sẵn trước khi có tính năng này giữ nguyên quyền này.
 - **Tài khoản thường** gán vào từng dự án qua `ProjectMember` với vai trò `manager` (xem + xử lý + cài đặt + khoá dự án đó, không xoá) hoặc `viewer` (chỉ đọc góp ý).
+- **Sửa, thùng rác, xoá hẳn** là quyền của quản trị dự án (`manager`/toàn hub): sửa tiêu đề, mô tả, loại, mức ưu tiên; bỏ góp ý vào **thùng rác** (`Feedback.deletedAt`) — ẩn khỏi MỌI truy vấn thường ngay ở lớp Prisma (`src/lib/prisma.ts`), nên bảng, thống kê và cả worker/MCP không thấy và không xử lý được; khôi phục hoặc xoá hẳn (không hoàn tác, kèm tệp đính kèm) ở trang Thùng rác. Máy không có đường nào tới các việc này. Mọi việc ghi vào `AuditLog`.
+- **Điều phối yêu cầu (BA)** là vai trò `analyst` trên từng dự án, nằm giữa `viewer` và `manager`: tạo yêu cầu chỉnh sửa và trả lời, nhưng duyệt, đổi trạng thái và cài đặt vẫn thuộc `manager` — người viết yêu cầu không tự duyệt yêu cầu của mình qua đường này.
 
 Mọi route `/api/admin/**` kiểm quyền theo dự án (xem [API.md §3](API.md)); dự án không được gán trả 404. Khoá tài khoản (`disabled`) và đổi/đặt lại mật khẩu (`sessionsValidAfter`) huỷ phiên đang mở ngay. Hub luôn giữ ≥ 1 quản trị toàn hub hoạt động.
 
@@ -187,6 +191,8 @@ Tự động hoá (CLI, script, Claude Code) dùng **token cá nhân** `fhk_a_�
 Mỗi góp ý có `approvedAt`/`approvedBy`, do **quản trị dự án** (`manager` hoặc quản trị toàn hub) đặt qua `PATCH /api/admin/feedback/{id} { approved }` — ghi sự kiện `approval`. Dự án bật `features.requireApproval` thì khoá worker/reader (AI) **chỉ thấy góp ý đã duyệt**; góp ý chưa duyệt — nội dung không đáng tin — không bao giờ tới AI (chặn ở `machineFeedback`, hàng đợi và danh sách). Duyệt độc lập với trạng thái xử lý; máy không đặt được. Mặc định tắt.
 
 **Con người trong vòng lặp.** Hub không để AI tự quyết những việc cần phán đoán của người: (1) trang “Cần quyết định” (`GET /api/admin/inbox`) gom mọi thứ đang chờ một người — chưa duyệt, việc AI làm xong nhưng kiểm chứng trượt/ngoài phạm vi/hoàn tác, việc treo, việc chờ lâu; (2) duyệt hàng loạt (`POST /api/admin/feedback/bulk`) để người đã đọc xong một lượt thì duyệt một lượt, vẫn ghi nhật ký từng góp ý; (3) quy tắc tự duyệt theo vai trò (`features.autoApproveRoles`) là chính sách do quản trị dự án đặt để bớt việc với nguồn đáng tin (vd. giảng viên), luôn ghi là “tự động (quy tắc)” để truy vết. Nghiệm thu (`userVerdict`) và duyệt kế hoạch (`planApproval`) vẫn là phán quyết của riêng người gửi.
+
+**Yêu cầu từ người điều phối (BA).** Ngoài góp ý của người dùng cuối, quản trị dự án tạo yêu cầu chỉnh sửa ngay trên bảng (`POST /api/admin/feedback`) theo mẫu Bối cảnh / Hành vi mong muốn / Tiêu chí chấp nhận (bắt buộc) / Mức ưu tiên. Hàng đợi của worker xếp theo mức ưu tiên; quản trị dự án đặt ngân sách/thời gian/ranh giới/hướng dẫn cho AI ngay trên hub nhưng chỉ theo hướng thắt chặt so với trần cục bộ của máy chạy worker. Đó là cùng một thực thể `Feedback` (nguồn `board`), đi cùng vòng đời và cổng duyệt; tài liệu phân tích dài vẫn để ở `docs/` của từng ứng dụng, yêu cầu chỉ trỏ tới.
 
 ### 5.3d Thông báo & tổng quan
 

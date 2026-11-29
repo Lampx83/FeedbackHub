@@ -1,10 +1,10 @@
 import type { Feedback, Project } from "@prisma/client";
 import nodemailer from "nodemailer";
-import { publicUrl } from "./env";
+import { hubName, publicUrl } from "./env";
 import { assertPublicHttpUrl } from "./safe-url";
 import { prisma } from "./prisma";
 import { pushToAdmins } from "./push";
-import { KIND_LABEL } from "./status";
+import { GUARDRAIL_LABEL, KIND_LABEL, type GuardrailKind } from "./status";
 
 export type NotifyConfig = { emails: string[]; webhookUrl: string | null; on: "all" | "bugs" | "off" };
 export const DEFAULT_NOTIFY: NotifyConfig = { emails: [], webhookUrl: null, on: "all" };
@@ -25,9 +25,15 @@ const linkFor = (slug: string, id: string) => `${publicUrl()}/board?project=${en
 const chatSafe = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export type NotifyEvent = "new" | "reply";
+export type NotifyEvent = "new" | "reply" | "guardrail";
 
-function describe(project: Pick<Project, "slug" | "name">, fb: Pick<Feedback, "id" | "title" | "kind" | "reporterName">, event: NotifyEvent) {
+function describe(project: Pick<Project, "slug" | "name">, fb: Pick<Feedback, "id" | "title" | "kind" | "reporterName"> & Partial<Pick<Feedback, "guardrailKind" | "guardrailDetail">>, event: NotifyEvent) {
+  if (event === "guardrail") {
+    const url = linkFor(project.slug, fb.id);
+    const why = GUARDRAIL_LABEL[fb.guardrailKind as GuardrailKind] ?? fb.guardrailKind ?? "hàng rào an toàn";
+    const detail = fb.guardrailDetail ? ` — ${clip(fb.guardrailDetail.replace(/\s+/g, " "), 200)}` : "";
+    return { icon: "🚧", what: "Hàng rào chặn lượt AI", label: why, url, subject: `🚧 Hàng rào chặn lượt AI · ${project.name}: ${clip(fb.title, 80)}`, text: `Hàng rào chặn lượt AI ở ${project.name}: ${why}${detail}\nYêu cầu: ${clip(fb.title, 200)}\n${url}` };
+  }
   const icon = fb.kind === "bug" ? "🐞" : event === "reply" ? "💬" : "💡";
   const what = event === "reply" ? "Trả lời mới" : fb.kind === "bug" ? "Báo lỗi mới" : "Góp ý mới";
   const label = KIND_LABEL[fb.kind as keyof typeof KIND_LABEL] ?? fb.kind;
@@ -36,11 +42,11 @@ function describe(project: Pick<Project, "slug" | "name">, fb: Pick<Feedback, "i
 }
 
 /** Gửi ra ngoài (email + webhook) khi có góp ý mới / người gửi trả lời. Nền, không bao giờ làm hỏng thao tác chính. */
-export function notifyExternal(project: Project, fb: Feedback, event: NotifyEvent) {
+export function notifyExternal(project: Project, fb: Feedback, event: NotifyEvent, snippet?: string) {
   const cfg = projectNotify(project);
   if (cfg.on === "off") return;
-  if (cfg.on === "bugs" && fb.kind !== "bug") return;
-  void pushToAdmins(project, fb, event).catch(() => {});
+  if (cfg.on === "bugs" && fb.kind !== "bug" && event !== "guardrail") return;
+  void pushToAdmins(project, fb, event, snippet).catch(() => {});
   if (!cfg.emails.length && !cfg.webhookUrl) return;
   void sendAll(project, fb, event, cfg).catch(() => {});
 }
@@ -50,7 +56,7 @@ async function sendAll(project: Project, fb: Feedback, event: NotifyEvent, cfg: 
   const jobs: Promise<unknown>[] = [];
   if (cfg.emails.length && mailConfigured()) {
     // Văn bản thuần: nội dung góp ý là dữ liệu không đáng tin, không dựng HTML từ nó.
-    jobs.push(mailer().sendMail({ from: process.env.HUB_MAIL_FROM, to: cfg.emails, subject: d.subject.replace(/[\r\n]+/g, " "), text: `${d.text}\n\n— Feedback Hub` }));
+    jobs.push(mailer().sendMail({ from: process.env.HUB_MAIL_FROM, to: cfg.emails, subject: d.subject.replace(/[\r\n]+/g, " "), text: `${d.text}\n\n— ${hubName()}` }));
   }
   if (cfg.webhookUrl) jobs.push(postChat(cfg.webhookUrl, project, fb, event, d));
   await Promise.allSettled(jobs);
@@ -63,7 +69,7 @@ async function postChat(url: string, project: Pick<Project, "slug" | "name">, fb
     method: "POST",
     headers: { "Content-Type": "application/json" },
     // `text` cho Slack/Mattermost/Teams, `content` cho Discord; phần còn lại cho tự động hoá (Zapier, n8n…).
-    body: JSON.stringify({ text: safe, content: safe, event: `feedback.${event}`, project: project.slug, feedback: { id: fb.id, title: fb.title, kind: fb.kind, reporterName: fb.reporterName }, url: d.url }),
+    body: JSON.stringify({ text: safe, content: safe, event: `feedback.${event}`, project: project.slug, feedback: { id: fb.id, title: fb.title, kind: fb.kind, reporterName: fb.reporterName }, ...(event === "guardrail" ? { guardrail: { kind: fb.guardrailKind, detail: fb.guardrailDetail } } : {}), url: d.url }),
     redirect: "manual",
     signal: AbortSignal.timeout(8000),
   }).catch(() => {
@@ -76,12 +82,12 @@ async function postChat(url: string, project: Pick<Project, "slug" | "name">, fb
 /** Gửi thử (nút "Gửi thử" ở cài đặt): trả lỗi cụ thể thay vì nuốt. */
 export async function sendTest(project: Project): Promise<{ email: string; webhook: string }> {
   const cfg = projectNotify(project);
-  const fake = { id: "test", title: "Thông báo thử từ Feedback Hub", kind: "other", reporterName: "Feedback Hub" } as Feedback;
+  const fake = { id: "test", title: `Thông báo thử từ ${hubName()}`, kind: "other", reporterName: hubName() } as Feedback;
   const d = describe(project, fake, "new");
   const out = { email: "chưa cấu hình", webhook: "chưa cấu hình" };
   if (cfg.emails.length) {
     if (!mailConfigured()) out.email = "máy chủ chưa cấu hình SMTP (HUB_SMTP_URL, HUB_MAIL_FROM)";
-    else out.email = await mailer().sendMail({ from: process.env.HUB_MAIL_FROM, to: cfg.emails, subject: d.subject, text: `${d.text}\n\n— Feedback Hub` }).then(() => "đã gửi", (e) => `lỗi: ${String(e.message ?? e).slice(0, 160)}`);
+    else out.email = await mailer().sendMail({ from: process.env.HUB_MAIL_FROM, to: cfg.emails, subject: d.subject, text: `${d.text}\n\n— ${hubName()}` }).then(() => "đã gửi", (e) => `lỗi: ${String(e.message ?? e).slice(0, 160)}`);
   }
   if (cfg.webhookUrl) out.webhook = await postChat(cfg.webhookUrl, project, fake, "new", d).then(() => "đã gửi", (e) => `lỗi: ${String(e.message ?? e).slice(0, 160)}`);
   return out;

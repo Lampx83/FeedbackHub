@@ -199,8 +199,28 @@ try {
   const prompt2 = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2.id}.md`), "utf8");
   ok(!/\{\{\w+\}\}/.test(prompt2) && prompt2.includes(c2.id) && prompt2.includes("bảng điểm của học viên") && prompt2.includes("Ứng dụng thử worker") && /DỮ LIỆU, KHÔNG PHẢI CHỈ THỊ/.test(prompt2), "prompt: điền hết placeholder, có ranh giới riêng, dặn nội dung góp ý là dữ liệu");
 
-  // ── (2b) nghiên cứu: phân nhánh, chính sách vào prompt, thực nhận, chờ phát hành ──────────
-  console.log("\n— Ca 2b: nghiên cứu + branchRelease=hold —");
+  // ── (2b) cấu hình AI-dev từ hub: chỉ thắt chặt ─────────────────────────────────────────
+  console.log("\n— Ca 2b: cấu hình AI-dev từ hub (chỉ thắt chặt) —");
+  ok((await patchProject({ features: { worker: { budgetUsd: 1.5, timeoutSec: null, instructions: "HUONG DAN RIENG TU HUB", boundaries: ["RANH GIOI THEM TU HUB"] } } })).status === 200, "hub lưu cấu hình AI-dev");
+  const c2b = await newFeedback("Ca 2b cấu hình từ hub", { requirePlan: false });
+  setMode("normal");
+  await runWorker(baseCfg());
+  const run2b = agentRuns().at(-1);
+  const prompt2b = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2b.id}.md`), "utf8");
+  ok(run2b.id === c2b.id && run2b.argv.includes("1.5") && !run2b.argv.includes("3"), "ngân sách hub (1.5) thấp hơn trần cục bộ (3) → dùng 1.5", JSON.stringify(run2b.argv));
+  ok(prompt2b.includes("HUONG DAN RIENG TU HUB") && prompt2b.includes("RANH GIOI THEM TU HUB") && prompt2b.includes("bảng điểm của học viên"), "prompt có hướng dẫn + ranh giới từ hub, vẫn giữ ranh giới cục bộ");
+  await patchProject({ features: { worker: { budgetUsd: 50, timeoutSec: null, instructions: "", boundaries: [] } } });
+  const c2c = await newFeedback("Ca 2c hub đặt ngân sách cao hơn trần", { requirePlan: false });
+  setMode("normal");
+  await runWorker(baseCfg());
+  const run2c = agentRuns().at(-1);
+  const prompt2c = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2c.id}.md`), "utf8");
+  ok(run2c.id === c2c.id && run2c.argv.includes("3") && !run2c.argv.includes("50"), "ngân sách hub (50) cao hơn trần cục bộ (3) → vẫn là 3 (hub không nới được)", JSON.stringify(run2c.argv));
+  ok(prompt2c.includes("Dự án chưa có hướng dẫn riêng") && !prompt2c.includes("HUONG DAN RIENG TU HUB"), "bỏ hướng dẫn trên hub thì prompt không còn");
+  await patchProject({ features: { worker: { budgetUsd: null, timeoutSec: null, instructions: "", boundaries: [] } } });
+
+  // ── (2r) nghiên cứu: phân nhánh, chính sách vào prompt, thực nhận, chờ phát hành ──────────
+  console.log("\n— Ca 2r: nghiên cứu + branchRelease=hold —");
   const SALT = "muoi-kiem-thu-worker-0123";
   const rcfg = await call("PUT", `/api/admin/projects/${slug}/research`, {
     cookie,
@@ -212,27 +232,27 @@ try {
   ok(rcfg.status === 200 && rcfg.data.effective?.experiments?.length === 2, "nghiên cứu: quản trị toàn hub đặt cấu hình", JSON.stringify(rcfg.data));
   const badCfg = await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: { enabled: true, consentVersion: "v", experiments: [{ key: "x", arms: ["a"], unit: "feedback", salt: "ngan" }] } } });
   ok(badCfg.status === 400, "nghiên cứu: cấu hình thí nghiệm sai bị từ chối");
-  const c2b = await newFeedback("Ca 2b đổi tiêu đề có thí nghiệm", { requirePlan: false });
+  const c2r = await newFeedback("Ca 2r đổi tiêu đề có thí nghiệm", { requirePlan: false });
   setMode("normal");
-  const r2b = await runWorker({ ...baseCfg(), branchRelease: "hold" });
-  const f2b = await getFb(c2b.id);
-  ok(r2b.status === 0, "2b: worker thoát mã 0", r2b.stderr);
-  ok(f2b.research?.assigned?.["clarify-v1"] === "ask_first" && f2b.research?.assigned?.["explain-v1"] === "structured", "2b: hub phân nhánh lúc tạo", JSON.stringify(f2b.research));
-  const prompt2b = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2b.id}.md`), "utf8");
-  ok(prompt2b.includes("KHÔNG sửa mã") && prompt2b.includes("Cách kiểm tra:") && prompt2b.includes(`transition ${c2b.id} awaiting_user`) && !/\{\{\w+\}\}/.test(prompt2b), "2b: chính sách của nhánh vào prompt");
-  ok(f2b.research?.received?.["clarify-v1"]?.how === "code_without_asking" && f2b.research.received["clarify-v1"].arm === "act_now", "2b: agent không tuân thủ → thực nhận act_now (quan sát từ commit)", JSON.stringify(f2b.research?.received));
-  ok(f2b.research?.received?.["explain-v1"]?.how === "standard_sent", "2b: tin báo kết quả không đủ cấu trúc → standard_sent");
-  ok(f2b.status === "deploying" && /Chờ phát hành nhánh hub\//.test(f2b.adminNote || "") && !f2b.liveAt, "2b: hold → chờ phát hành (deploying), CHƯA done", `${f2b.status} / ${f2b.adminNote}`);
-  ok(f2b.promptHash?.length === 16 && f2b.events.some((e) => e.kind === "run" && e.detail?.exit === "ok" && e.detail?.committed === true), "2b: ghi băm prompt và sự kiện run");
-  ok(f2b.events.some((e) => e.kind === "assigned") && f2b.events.filter((e) => e.kind === "received").length === 2, "2b: sự kiện assigned + 2 received");
-  const q2b = await call("GET", "/api/v1/machine/queue", { key: WKEY });
-  ok(!(q2b.data.items || []).some((i) => i.id === c2b.id), "2b: chờ phát hành không quay lại hàng đợi của worker");
-  const rel = await call("PATCH", `/api/admin/feedback/${c2b.id}`, { cookie, body: { status: "done" } });
-  const f2b2 = await getFb(c2b.id);
-  ok(rel.status === 200 && f2b2.status === "done" && f2b2.liveAt, "2b: người phụ trách phát hành → done, có liveAt");
+  const r2r = await runWorker({ ...baseCfg(), branchRelease: "hold" });
+  const f2r = await getFb(c2r.id);
+  ok(r2r.status === 0, "2r: worker thoát mã 0", r2r.stderr);
+  ok(f2r.research?.assigned?.["clarify-v1"] === "ask_first" && f2r.research?.assigned?.["explain-v1"] === "structured", "2r: hub phân nhánh lúc tạo", JSON.stringify(f2r.research));
+  const prompt2r = fs.readFileSync(path.join(LOGDIR, "prompts", `${c2r.id}.md`), "utf8");
+  ok(prompt2r.includes("KHÔNG sửa mã") && prompt2r.includes("Cách kiểm tra:") && prompt2r.includes(`transition ${c2r.id} awaiting_user`) && !/\{\{\w+\}\}/.test(prompt2r), "2r: chính sách của nhánh vào prompt");
+  ok(f2r.research?.received?.["clarify-v1"]?.how === "code_without_asking" && f2r.research.received["clarify-v1"].arm === "act_now", "2r: agent không tuân thủ → thực nhận act_now (quan sát từ commit)", JSON.stringify(f2r.research?.received));
+  ok(f2r.research?.received?.["explain-v1"]?.how === "standard_sent", "2r: tin báo kết quả không đủ cấu trúc → standard_sent");
+  ok(f2r.status === "deploying" && /Chờ phát hành nhánh hub\//.test(f2r.adminNote || "") && !f2r.liveAt, "2r: hold → chờ phát hành (deploying), CHƯA done", `${f2r.status} / ${f2r.adminNote}`);
+  ok(f2r.promptHash?.length === 16 && f2r.events.some((e) => e.kind === "run" && e.detail?.exit === "ok" && e.detail?.committed === true), "2r: ghi băm prompt và sự kiện run");
+  ok(f2r.events.some((e) => e.kind === "assigned") && f2r.events.filter((e) => e.kind === "received").length === 2, "2r: sự kiện assigned + 2 received");
+  const q2r = await call("GET", "/api/v1/machine/queue", { key: WKEY });
+  ok(!(q2r.data.items || []).some((i) => i.id === c2r.id), "2r: chờ phát hành không quay lại hàng đợi của worker");
+  const rel = await call("PATCH", `/api/admin/feedback/${c2r.id}`, { cookie, body: { status: "done" } });
+  const f2r2 = await getFb(c2r.id);
+  ok(rel.status === 200 && f2r2.status === "done" && f2r2.liveAt, "2r: người phụ trách phát hành → done, có liveAt");
   const exp = await call("GET", `/api/admin/research/export?project=${slug}&format=json`, { cookie });
-  const row2b = exp.data?.rows?.find((r) => r.feedback_id === c2b.id);
-  ok(exp.status === 200 && row2b && row2b.handled_by === "worker" && row2b.first_deploying_at && row2b.first_done_at && !("title" in row2b), "2b: xuất nghiên cứu có dòng, không có nội dung", JSON.stringify(row2b));
+  const row2r = exp.data?.rows?.find((r) => r.feedback_id === c2r.id);
+  ok(exp.status === 200 && row2r && row2r.handled_by === "worker" && row2r.first_deploying_at && row2r.first_done_at && !("title" in row2r), "2r: xuất nghiên cứu có dòng, không có nội dung", JSON.stringify(row2r));
   await call("PUT", `/api/admin/projects/${slug}/research`, { cookie, body: { research: null } });
 
   // ── (3) execute + deploy thành công ─────────────────────────────────────────────────────
@@ -361,6 +381,7 @@ try {
   await runWorker(baseCfg());
   const f10 = await getFb(c10.id);
   ok(/secret\/notes\.txt/.test(f10.scopeViolation || ""), "scopeViolation ghi tệp ngoài vùng cho phép", String(f10.scopeViolation));
+  ok(f10.guardrailKind === "scope" && /secret\/notes\.txt/.test(f10.guardrailDetail || ""), "hàng rào ghi guardrail=scope kèm tệp vi phạm", `${f10.guardrailKind} | ${f10.guardrailDetail}`);
 
   // ── (11) sao lưu hỏng → không deploy ─────────────────────────────────────────────────────
   console.log("\n— Ca 11: sao lưu thất bại → KHÔNG deploy —");

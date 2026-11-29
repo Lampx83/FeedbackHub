@@ -9,8 +9,10 @@ import { useLoader } from "./useLoader";
 
 const NAV: readonly { href: string; label: string; icon: string; superOnly?: boolean }[] = [
   { href: "/", label: "Tổng quan", icon: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V11z" },
+  { href: "/projects", label: "Dự án", icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" },
   { href: "/inbox", label: "Cần quyết định", icon: "M4 13h4l2 3h4l2-3h4M4 13V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7M4 13v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" },
   { href: "/board", label: "Góp ý", icon: "M4 5h16v11H8l-4 4V5z" },
+  { href: "/trash", label: "Thùng rác", icon: "M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" },
   { href: "/keys", label: "Khoá operator", icon: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.9-1.9A4 4 0 0 1 15 7z", superOnly: true },
   { href: "/users", label: "Tài khoản", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1", superOnly: true },
 ];
@@ -29,7 +31,7 @@ function useIsDesktop() {
 }
 
 function isActive(path: string, href: string) {
-  return href === "/" ? path === "/" || path.startsWith("/projects") : path.startsWith(href);
+  return href === "/" ? path === "/" : path.startsWith(href);
 }
 
 function Icon({ d }: { d: string }) {
@@ -40,7 +42,7 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-export function ConsoleShell({ adminName, adminEmail, superAdmin, children }: { adminName: string; adminEmail: string; superAdmin: boolean; children: React.ReactNode }) {
+export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, children }: { hubName: string; adminName: string; adminEmail: string; superAdmin: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -93,7 +95,7 @@ export function ConsoleShell({ adminName, adminEmail, superAdmin, children }: { 
     <div className="min-h-dvh md:flex">
       {/* Thanh đầu trang trên điện thoại */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
-        <span className="font-semibold">Feedback Hub</span>
+        <span className="font-semibold">{hubName}</span>
         <span className="flex items-center gap-1">
         {desktop ? null : <NotificationBell />}
         <button type="button" aria-label="Mở menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="rounded-md p-1.5 hover:bg-surface-2">
@@ -108,7 +110,7 @@ export function ConsoleShell({ adminName, adminEmail, superAdmin, children }: { 
       {/* Thanh bên trên máy tính */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">
         <div className="flex items-center justify-between px-5 py-3 text-base font-semibold tracking-tight">
-          Feedback Hub
+          {hubName}
           {desktop ? <NotificationBell /> : null}
         </div>
         {nav}

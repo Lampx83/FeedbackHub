@@ -10,7 +10,7 @@ import { decrypt, hmacHex } from "./crypto";
 import type { HubUser } from "./auth-user";
 import { prisma } from "./prisma";
 import { researchEvent, researchForNew } from "./research-db";
-import { OPEN_STATUSES, type Actor, type Status } from "./status";
+import { OPEN_STATUSES, type Actor, type GuardrailKind, type Status } from "./status";
 
 export const norm = (s: string | null | undefined) =>
   (s ?? "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
@@ -41,6 +41,7 @@ export type CreateInput = {
   extra?: Prisma.InputJsonValue | null;
   source?: string;
   successCriteria?: string | null;
+  priority?: string | null;
   requirePlan?: boolean;
   aiProvider?: string | null;
   aiModel?: string | null;
@@ -96,6 +97,7 @@ export async function createFeedback(project: Project, reporter: Reporter, input
       source: input.source ?? "api",
       refDensity: refDensity({ pagePath, pageTarget, body: input.body }),
       successCriteria: input.successCriteria?.trim() || null,
+      priority: input.priority ?? null,
       planApproval: input.requirePlan ? "requested" : null,
       aiProvider: input.aiProvider ?? null,
       aiModel: input.aiModel ?? null,
@@ -134,6 +136,8 @@ export type MachineFields = {
   expectedString?: string | null;
   verifyResult?: "pass" | "fail" | "skipped";
   scopeViolation?: string | null;
+  /** Hàng rào vừa chặn lượt chạy; null = xoá. */
+  guardrail?: { kind: GuardrailKind; detail: string } | null;
   rolledBack?: boolean;
   codeDoneAt?: Date;
   addCostUsd?: number;
@@ -168,6 +172,7 @@ export async function transition(
     ...(f.expectedString !== undefined ? { expectedString: f.expectedString } : {}),
     ...(f.verifyResult ? { verifyResult: f.verifyResult, verifiedAt: now } : {}),
     ...(f.scopeViolation !== undefined ? { scopeViolation: f.scopeViolation } : {}),
+    ...(f.guardrail === null ? { guardrailKind: null, guardrailDetail: null, guardrailAt: null } : f.guardrail ? { guardrailKind: f.guardrail.kind, guardrailDetail: f.guardrail.detail.slice(0, 500), guardrailAt: now } : {}),
     ...(f.rolledBack !== undefined ? { rolledBack: f.rolledBack } : {}),
     ...(f.codeDoneAt ? { codeDoneAt: f.codeDoneAt } : {}),
     ...(f.addCostUsd ? { costUsd: { increment: f.addCostUsd } } : {}),
@@ -199,6 +204,7 @@ export async function transition(
       : {}),
   };
   const updated = await prisma.feedback.update({ where: { id: fb.id }, data });
+  if (f.guardrail) notifyExternal(project, updated, "guardrail");
   if (fb.status !== to && (to === "awaiting_user" || to === "done" || to === "rejected")) {
     dispatchWebhook(project, "feedback.status", updated);
   }
@@ -219,7 +225,7 @@ export async function addMessage(
   // Chạm updatedAt để widget đang mở biết có nội dung mới mà tải lại luồng.
   const updated = await prisma.feedback.update({ where: { id: fb.id }, data: { updatedAt: new Date() } });
   if (m.role !== "user" && (m.kind ?? "chat") === "chat") dispatchWebhook(project, "feedback.reply", updated, m);
-  if (m.role === "user" && (m.kind ?? "chat") === "chat") notifyExternal(project, updated, "reply");
+  if (m.role === "user" && (m.kind ?? "chat") === "chat") notifyExternal(project, updated, "reply", m.body);
   return msg;
 }
 
@@ -279,8 +285,8 @@ export const canSeeFeedback = (fb: Feedback, project: Project, user: HubUser | n
   !!user && (fb.reporterId === user.uid || (!!user.role && project.adminRoles.includes(user.role)));
 
 const INTERNAL_FIELDS = [
-  "approvedBy", "claimedBy", "claimedAt", "costUsd", "agentRuns", "scopeViolation", "rolledBack",
-  "reporterEmail", "stopRequestedAt",
+  "approvedBy", "claimedBy", "claimedAt", "costUsd", "agentRuns", "scopeViolation", "rolledBack", "guardrailKind", "guardrailDetail", "guardrailAt",
+  "reporterEmail", "stopRequestedAt", "priority",
   // Nghiên cứu: người gửi không được biết mình ở nhánh nào (biết thì đổi hành vi, hỏng phép so sánh).
   "research", "aiModelRun", "agentVersion", "promptHash",
 ] as const;

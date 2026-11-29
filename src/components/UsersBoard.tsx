@@ -7,12 +7,12 @@ import { useLoader } from "./useLoader";
 import { AddButton, ConfirmDialog, Modal } from "./ui/Modal";
 import { Alert, Badge, Button, Card, CopyButton, EmptyState, Field, Input, PageHeader, SearchInput, Select, Spinner, Switch, Toolbar } from "./ui/primitives";
 
-type Role = "manager" | "viewer";
+type Role = "manager" | "analyst" | "viewer";
 type Member = { role: Role; project: { slug: string; name: string } };
 type User = { id: string; email: string; name: string; superAdmin: boolean; disabled: boolean; createdAt: string; memberships: Member[] };
 type Data = { users: User[]; projects: { slug: string; name: string }[]; selfId: string };
 
-const ROLE_TEXT: Record<Role, string> = { manager: "Quản trị dự án", viewer: "Chỉ xem" };
+const ROLE_TEXT: Record<Role, string> = { manager: "Quản trị dự án", analyst: "Điều phối yêu cầu (BA)", viewer: "Chỉ xem" };
 
 /** Mật khẩu ngẫu nhiên 16 ký tự (bỏ ký tự dễ nhầm), sinh ngay trên trình duyệt. */
 function randomPassword() {
@@ -77,18 +77,18 @@ export function UsersBoard() {
                   Tạo {formatDateTime(u.createdAt)}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button variant="secondary" size="sm" onClick={() => setEditing(u)}>
+                  <Button iconOnly icon="edit" variant="secondary" size="sm" onClick={() => setEditing(u)}>
                     Sửa
                   </Button>
                   {u.id !== data.selfId ? (
                     <>
-                      <Button variant="secondary" size="sm" onClick={() => setResetting(u)}>
+                      <Button icon="key" variant="secondary" size="sm" onClick={() => setResetting(u)}>
                         Đặt lại mật khẩu
                       </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setToggling(u)}>
+                      <Button icon={u.disabled ? "unlock" : "lock"} variant="secondary" size="sm" onClick={() => setToggling(u)}>
                         {u.disabled ? "Mở khoá" : "Khoá"}
                       </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setDeleting(u)}>
+                      <Button iconOnly icon="trash" variant="secondary" size="sm" onClick={() => setDeleting(u)}>
                         Xoá
                       </Button>
                     </>
@@ -192,7 +192,7 @@ function UserDialog({ user, projects, isSelf, onClose, onSaved }: { user: User |
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="user-form" disabled={busy || !valid}>
+          <Button icon={user ? "save" : "plus"} type="submit" form="user-form" disabled={busy || !valid}>
             {busy ? <Spinner /> : null}
             {user ? "Lưu" : "Tạo tài khoản"}
           </Button>
@@ -210,7 +210,7 @@ function UserDialog({ user, projects, isSelf, onClose, onSaved }: { user: User |
           <Field label="Mật khẩu ban đầu" hint="Tối thiểu 10 ký tự. Người dùng nên đổi ngay sau khi đăng nhập.">
             <div className="flex gap-2">
               <Input type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required className="font-mono" />
-              <Button variant="secondary" onClick={() => { setPassword(randomPassword()); setShowPw(true); }}>
+              <Button icon="refresh" variant="secondary" onClick={() => { setPassword(randomPassword()); setShowPw(true); }}>
                 Tạo ngẫu nhiên
               </Button>
               {showPw && password ? <CopyButton text={password} size="md" /> : null}
@@ -221,7 +221,7 @@ function UserDialog({ user, projects, isSelf, onClose, onSaved }: { user: User |
         {!superAdmin ? (
           <div>
             <div className="mb-1.5 text-sm font-medium">Dự án được phép</div>
-            <p className="mb-2 text-[13px] text-muted">“Quản trị dự án”: xem, trả lời/đổi trạng thái góp ý, cài đặt, khoá và khoá ký của dự án đó. “Chỉ xem”: chỉ đọc góp ý. Không chọn = không thấy dự án.</p>
+            <p className="mb-2 text-[13px] text-muted">“Quản trị dự án”: xem, trả lời/đổi trạng thái góp ý, cài đặt, khoá và khoá ký của dự án đó. “Điều phối yêu cầu (BA)”: xem, tạo yêu cầu chỉnh sửa và trả lời, nhưng không duyệt, không đổi trạng thái, không cài đặt. “Chỉ xem”: chỉ đọc góp ý. Không chọn = không thấy dự án.</p>
             {projects.length === 0 ? (
               <p className="text-sm text-muted">Chưa có dự án nào.</p>
             ) : (
@@ -235,6 +235,7 @@ function UserDialog({ user, projects, isSelf, onClose, onSaved }: { user: User |
                     <Select aria-label={`Vai trò ở ${p.name}`} value={roles[p.slug] ?? ""} onChange={(e) => setRoles((r) => ({ ...r, [p.slug]: e.target.value as Role | "" }))} className="w-auto">
                       <option value="">Không gán</option>
                       <option value="manager">{ROLE_TEXT.manager}</option>
+                      <option value="analyst">{ROLE_TEXT.analyst}</option>
                       <option value="viewer">{ROLE_TEXT.viewer}</option>
                     </Select>
                   </li>
@@ -274,7 +275,7 @@ function ResetDialog({ user, onClose, onDone }: { user: User; onClose: () => voi
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="reset-form" disabled={busy || password.length < 10}>
+          <Button icon="key" type="submit" form="reset-form" disabled={busy || password.length < 10}>
             {busy ? <Spinner /> : null}
             Đặt mật khẩu
           </Button>
@@ -285,7 +286,7 @@ function ResetDialog({ user, onClose, onDone }: { user: User; onClose: () => voi
         <Field label="Mật khẩu mới" hint="Tối thiểu 10 ký tự. Gửi cho họ qua kênh riêng và dặn đổi lại.">
           <div className="flex gap-2">
             <Input type={showPw ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required className="font-mono" />
-            <Button variant="secondary" onClick={() => { setPassword(randomPassword()); setShowPw(true); }}>
+            <Button icon="refresh" variant="secondary" onClick={() => { setPassword(randomPassword()); setShowPw(true); }}>
               Tạo ngẫu nhiên
             </Button>
             {showPw && password ? <CopyButton text={password} size="md" /> : null}

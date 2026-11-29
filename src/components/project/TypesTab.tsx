@@ -42,10 +42,10 @@ export function TypesTab({ project, save }: { project: ProjectData; save: Save }
                 <KindBadge kind={t.kind} />
                 {t.roles?.length ? <span className="rounded bg-soft px-1.5 py-0.5 text-xs text-muted" title="Chỉ các vai trò này gửi được loại này">chỉ {t.roles.join(", ")}</span> : null}
                 <div className="flex gap-1.5">
-                  <Button variant="secondary" size="sm" onClick={() => setEditing({ index })}>
+                  <Button iconOnly icon="edit" variant="secondary" size="sm" onClick={() => setEditing({ index })}>
                     Sửa
                   </Button>
-                  <Button variant="secondary" size="sm" disabled={types.length <= 1} onClick={() => setDeleting(index)}>
+                  <Button iconOnly icon="trash" variant="secondary" size="sm" disabled={types.length <= 1} onClick={() => setDeleting(index)}>
                     Xoá
                   </Button>
                 </div>
@@ -121,7 +121,7 @@ function TypeForm({ existing, taken, atLimit, onClose, onSubmit }: { existing: T
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="type-form" disabled={busy || atLimit || !id || !label.trim() || !!idErr}>
+          <Button icon={existing ? "save" : "plus"} type="submit" form="type-form" disabled={busy || atLimit || !id || !label.trim() || !!idErr}>
             {busy ? <Spinner /> : null}
             {existing ? "Lưu" : "Thêm"}
           </Button>

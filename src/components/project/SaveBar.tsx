@@ -28,12 +28,12 @@ export function SaveBar({ dirty, busy, error, saved, onSave, onReset, disabledRe
       {error ? <Alert tone="error">{error}</Alert> : null}
       {disabledReason && dirty ? <p className="text-[13px] text-danger">{disabledReason}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={onSave} disabled={!dirty || busy || !!disabledReason}>
+        <Button icon={busy ? undefined : "save"} onClick={onSave} disabled={!dirty || busy || !!disabledReason}>
           {busy ? <Spinner /> : null}
           Lưu thay đổi
         </Button>
         {onReset && dirty ? (
-          <Button variant="secondary" onClick={onReset} disabled={busy}>
+          <Button icon="undo" variant="secondary" onClick={onReset} disabled={busy}>
             Hoàn tác
           </Button>
         ) : null}

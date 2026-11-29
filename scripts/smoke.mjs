@@ -72,6 +72,9 @@ try {
   const cookie = login.res.headers.get("set-cookie")?.split(";")[0];
   const bad = await call("POST", "/api/admin/login", { body: { email: EMAIL, password: "sai-mat-khau" } });
   ok(bad.status === 401, "sai mật khẩu bị từ chối");
+  // Đăng nhập Google: token rác không bao giờ vào được (404 nếu hub chưa bật, 401 nếu đã bật); không đặt cookie phiên.
+  const gbad = await call("POST", "/api/admin/google", { body: { credential: "x".repeat(40) } });
+  ok((gbad.status === 404 || gbad.status === 401) && !gbad.res.headers.get("set-cookie"), "đăng nhập Google: token sai bị từ chối, không cấp phiên", String(gbad.status));
 
   const created = await call("POST", "/api/admin/projects", {
     cookie,
@@ -105,6 +108,13 @@ try {
   const guest = await mint(secret, "u-guest", "Khách", "GUEST");
   const forged = await mint("khoa-gia-khoa-gia-khoa-gia-1234", "u-x", "X", "ADMIN");
 
+  // Dấu hiệu tích hợp: chỉ token đã qua kiểm chữ ký mới đánh dấu "đã tích hợp"; token giả thì không.
+  const before = (await call("GET", "/api/admin/projects", { cookie })).data.projects?.find((p) => p.slug === slug);
+  ok(before && before.widgetSeenAt === null, "dự án mới chưa có dấu hiệu tích hợp");
+  await call("GET", "/api/v1/feedback", { token: staff, headers: { Origin: "https://app.smoke.test" } });
+  await new Promise((r) => setTimeout(r, 400));
+  const after = (await call("GET", "/api/admin/projects", { cookie })).data.projects?.find((p) => p.slug === slug);
+  ok(after && after.widgetSeenAt && after.widgetOrigin === "https://app.smoke.test", "token hợp lệ đánh dấu đã tích hợp kèm origin của ứng dụng");
   ok((await call("POST", "/api/v1/feedback", { token: forged, body: { title: "Token giả mạo" } })).status === 401, "token ký sai khoá bị từ chối");
   ok((await call("POST", "/api/v1/feedback", { token: guest, body: { title: "Vai trò không được phép" } })).status === 403, "vai trò ngoài submitRoles bị từ chối");
   const expired = await mint(secret, "u-staff", "A", "STAFF", "-5m");
@@ -174,6 +184,18 @@ try {
   ok(reply.status === 200 && (await call("GET", `/api/v1/feedback/${id}`, { token: staff })).data.feedback.status === "pending", "trả lời lúc chờ → tự về hàng đợi");
   ok((await call("GET", `/api/v1/feedback/${id}`, { token: staff })).data.feedback.clarifyRounds === 1, "đếm một vòng hỏi lại");
 
+  // hàng rào an toàn: worker báo lý do bị chặn → hub lưu, người gửi không thấy, nhận việc lại thì xoá
+  await call("POST", `/api/v1/machine/feedback/${id}/claim`, { key: W });
+  const badGuard = await call("POST", `/api/v1/machine/feedback/${id}/transition`, { key: W, body: { to: "reviewing", fields: { guardrail: { kind: "khong-co", detail: "x" } } } });
+  ok(badGuard.status === 400, "guardrail với loại lạ bị từ chối (400)");
+  const g1 = await call("POST", `/api/v1/machine/feedback/${id}/transition`, { key: W, body: { to: "pending", fields: { guardrail: { kind: "scope", detail: "Đụng tệp ngoài vùng cho phép: secret/a.txt" } } } });
+  ok(g1.status === 200 && g1.data.feedback.guardrailKind === "scope" && /secret\/a\.txt/.test(g1.data.feedback.guardrailDetail) && g1.data.feedback.guardrailAt, "worker ghi hàng rào đã chặn (kind + chi tiết + giờ)");
+  const gStaff = await call("GET", `/api/v1/feedback/${id}`, { token: staff });
+  ok(gStaff.status === 200 && !("guardrailKind" in gStaff.data.feedback) && !("guardrailDetail" in gStaff.data.feedback), "người gửi không thấy trường hàng rào (nội bộ)");
+  await call("POST", `/api/v1/machine/feedback/${id}/claim`, { key: W });
+  const g2 = await call("GET", `/api/v1/machine/feedback/${id}?project=${slug}`, { key: op.data.key });
+  ok(g2.data.feedback?.guardrailKind === null, "nhận việc lại → xoá hàng rào cũ", JSON.stringify(g2.data).slice(0, 120));
+
   // làm xong
   await call("POST", `/api/v1/machine/feedback/${id}/claim`, { key: W });
   const done = await call("POST", `/api/v1/machine/feedback/${id}/transition`, {
@@ -217,10 +239,10 @@ try {
 
   // ── nhập dữ liệu cũ ───────────────────────────────────────────────────────
   const now = new Date().toISOString();
-  const imp = { items: [{ id: "legacy-1", kind: "function", type: "add", title: "Thêm nút xuất Excel", status: "done", reporterId: "u-staff", reporterName: "Nguyễn Văn A", createdAt: now, updatedAt: now, messages: [{ role: "ai", body: "Đã làm", createdAt: now }] }] };
+  const imp = { items: [{ id: `legacy-${slug}`, kind: "function", type: "add", title: "Thêm nút xuất Excel", status: "done", reporterId: "u-staff", reporterName: "Nguyễn Văn A", createdAt: now, updatedAt: now, messages: [{ role: "ai", body: "Đã làm", createdAt: now }] }] };
   const i1 = await call("POST", `/api/v1/machine/import?project=${slug}`, { key: op.data.key, body: imp });
   const i2 = await call("POST", `/api/v1/machine/import?project=${slug}`, { key: op.data.key, body: imp });
-  ok(i1.data.created === 1 && i2.data.skipped === 1, "nhập dữ liệu cũ, chạy lại không nhân đôi");
+  ok(i1.data.created === 1 && i2.data.skipped === 1, "nhập dữ liệu cũ, chạy lại không nhân đôi", JSON.stringify([i1.status, i1.data, i2.data]));
 
   // ── ảnh chụp trang: cấu hình + ngữ cảnh trang lưu cùng góp ý ───────────────────
   const cfg0 = await call("GET", `/api/v1/config?project=${slug}`);
@@ -300,6 +322,8 @@ try {
   ok(JSON.stringify(mProjects.data.projects.map((p) => p.slug)) === JSON.stringify([slug]) && mProjects.data.projects[0].myRole === "manager", "danh sách dự án chỉ gồm dự án được gán", JSON.stringify(mProjects.data).slice(0, 200));
   ok((await call("GET", `/api/admin/projects/${slug}`, { cookie: M.cookie })).status === 200, "quản trị dự án mở được dự án của mình");
   ok((await call("GET", `/api/admin/projects/${slugB}`, { cookie: M.cookie })).status === 404, "dự án không được gán trả 404 (không lộ sự tồn tại)");
+  const mReq = await call("POST", "/api/admin/feedback", { cookie: M.cookie, body: { project: slug, title: `BA là quản trị dự án ${tag}`, desired: "Hành vi mong muốn đủ dài", criteria: "Tiêu chí kiểm được" } });
+  ok(mReq.status === 200, "quản trị dự án (được gán) tạo được yêu cầu", JSON.stringify(mReq.data));
   ok((await call("PATCH", `/api/admin/projects/${slugB}`, { cookie: M.cookie, body: { name: "Chiếm quyền" } })).status === 404, "không sửa được dự án không được gán");
   ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie: M.cookie, body: { name: "Smoke đổi tên" } })).status === 200, "quản trị dự án sửa được cài đặt dự án mình");
   ok((await call("GET", `/api/admin/projects/${slug}/secret`, { cookie: M.cookie })).status === 200, "quản trị dự án xem được khoá ký của dự án mình");
@@ -405,6 +429,87 @@ try {
   const bulkO = await call("POST", "/api/admin/feedback/bulk", { cookie: O.cookie, body: { ids: [rid], approved: true } });
   ok(bulkO.data.changed === 0, "duyệt hàng loạt: quản trị dự án khác không duyệt được");
   ok((await call("POST", "/api/admin/feedback/bulk", { cookie, body: { ids: [], approved: true } })).status === 400, "duyệt hàng loạt: danh sách rỗng bị từ chối (400)");
+  // Tạo yêu cầu chỉnh sửa từ bảng quản trị (BA): cần quyền quản trị DỰ ÁN, tiêu chí chấp nhận bắt buộc, vẫn qua cổng duyệt.
+  const reqBody = { project: slug, title: `Yêu cầu của BA ${tag}`, context: "Hiện chưa xuất được báo cáo", desired: "Có nút Xuất ra Excel ở trang báo cáo", criteria: "Bấm Xuất → tải về file .xlsx đủ cột A–F", priority: "high", pagePath: "/reports/weekly" };
+  const baReq = await call("POST", "/api/admin/feedback", { cookie, body: reqBody });
+  ok(baReq.status === 200 && baReq.data.feedback?.priority === "high", "BA tạo yêu cầu từ bảng quản trị", JSON.stringify(baReq.data));
+  const baFb = (await call("GET", `/api/admin/feedback/${baReq.data.feedback?.id}`, { cookie })).data.feedback;
+  ok(baFb?.source === "board" && baFb.status === "pending" && baFb.kind === "function" && baFb.successCriteria.includes("xlsx") && baFb.body.includes("Bối cảnh:") && baFb.body.includes("Hành vi mong muốn:") && baFb.pagePath === "/reports/weekly" && baFb.reporterRole === "console", "yêu cầu của BA: đủ mẫu, nguồn board, chờ xử lý", JSON.stringify(baFb).slice(0, 200));
+  ok(!baFb.approvedAt, "yêu cầu của BA không tự được duyệt (tạo ≠ duyệt)");
+  ok((await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, criteria: "" } })).status === 400, "yêu cầu của BA thiếu tiêu chí chấp nhận bị từ chối (400)");
+  ok((await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, pagePath: "//evil.example.com" } })).status === 400, "yêu cầu của BA: đường dẫn ngoài bị từ chối (400)");
+  ok((await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, priority: "sieu-khan" } })).status === 400, "yêu cầu của BA: mức ưu tiên lạ bị từ chối (400)");
+  ok((await call("POST", "/api/admin/feedback", { cookie: V.cookie, body: reqBody })).status === 403, "người chỉ xem không tạo được yêu cầu (403)");
+  ok((await call("POST", "/api/admin/feedback", { cookie: O.cookie, body: reqBody })).status === 404, "quản trị dự án khác không tạo được yêu cầu (404)");
+  ok((await call("POST", "/api/admin/feedback", { body: reqBody })).status === 401, "tạo yêu cầu cần đăng nhập (401)");
+  ok((await call("POST", "/api/admin/feedback", { key: W2, body: reqBody })).status === 401, "khoá máy không tạo được yêu cầu của BA (401)");
+  // Vai trò BA (analyst): xem + tạo yêu cầu + trả lời; KHÔNG duyệt, đổi trạng thái, cài đặt, khoá.
+  const baEmail = `smoke-ba-${tag}@example.com`;
+  ok((await mk(baEmail, "BA thử", [{ slug, role: "analyst" }])).status === 201, "tạo tài khoản vai trò BA (analyst)");
+  const BA = await loginAs(baEmail, PW);
+  const baId = baReq.data.feedback?.id;
+  const baMine = await call("POST", "/api/admin/feedback", { cookie: BA.cookie, body: { ...reqBody, title: `BA tự tạo ${tag}` } });
+  ok(baMine.status === 200, "BA tạo được yêu cầu", JSON.stringify(baMine.data));
+  const baDetail = await call("GET", `/api/admin/feedback/${baId}`, { cookie: BA.cookie });
+  ok(baDetail.data.canWrite === true && baDetail.data.canManage === false, "BA: ghi được nhưng không có quyền quản trị (canWrite/canManage)");
+  ok((await call("PATCH", `/api/admin/feedback/${baId}`, { cookie: BA.cookie, body: { message: "BA trả lời thử" } })).status === 200, "BA trả lời được");
+  ok((await call("PATCH", `/api/admin/feedback/${baId}`, { cookie: BA.cookie, body: { approved: true } })).status === 403, "BA không duyệt được (403)");
+  ok((await call("PATCH", `/api/admin/feedback/${baId}`, { cookie: BA.cookie, body: { status: "done" } })).status === 403, "BA không đổi trạng thái được (403)");
+  ok((await call("PATCH", `/api/admin/feedback/${baId}`, { cookie: BA.cookie, body: { message: "kèm duyệt lén", approved: true } })).status === 403, "BA gói lời nhắn kèm duyệt vẫn bị từ chối (403)");
+  ok(!(await call("GET", `/api/admin/feedback/${baId}`, { cookie })).data.feedback.approvedAt, "sau các lần BA thử, yêu cầu vẫn chưa được duyệt");
+  ok((await call("POST", "/api/admin/feedback/bulk", { cookie: BA.cookie, body: { ids: [baId], approved: true } })).data.skipped?.[0]?.reason === "không đủ quyền", "BA không duyệt hàng loạt được");
+  // Sửa / xoá góp ý: chỉ quản trị dự án (BA, người chỉ xem, quản trị dự án khác đều bị chặn); xoá để lại nhật ký, dọn sạch dữ liệu.
+  const tmp = await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, title: `Tạm để thử sửa/xoá ${tag}` } });
+  const tmpId = tmp.data.feedback?.id;
+  ok(Boolean(tmpId), "tạo góp ý tạm để thử sửa/xoá");
+  ok((await call("PATCH", `/api/admin/feedback/${tmpId}`, { cookie: BA.cookie, body: { title: "BA sửa lén" } })).status === 403, "BA không sửa được nội dung góp ý (403)");
+  ok((await call("PATCH", `/api/admin/feedback/${tmpId}`, { cookie: V.cookie, body: { title: "Xem sửa lén" } })).status === 403, "người chỉ xem không sửa được (403)");
+  ok((await call("PATCH", `/api/admin/feedback/${tmpId}`, { cookie: O.cookie, body: { title: "Dự án khác sửa lén" } })).status === 404, "quản trị dự án khác không sửa được (404)");
+  ok((await call("PATCH", `/api/admin/feedback/${tmpId}`, { cookie, body: { title: "xx" } })).status === 400, "sửa: tiêu đề quá ngắn bị từ chối (400)");
+  ok((await call("PATCH", `/api/admin/feedback/${tmpId}`, { cookie, body: { title: `Đã sửa ${tag}`, kind: "bug", priority: "urgent", body: "Mô tả đã sửa" } })).status === 200, "quản trị dự án sửa tiêu đề/loại/ưu tiên/mô tả");
+  const edited = (await call("GET", `/api/admin/feedback/${tmpId}`, { cookie })).data.feedback;
+  ok(edited.title === `Đã sửa ${tag}` && edited.kind === "bug" && edited.priority === "urgent" && edited.body === "Mô tả đã sửa" && edited.events.some((e) => e.kind === "edited"), "bản sửa được lưu và ghi vào nhật ký góp ý");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { cookie: BA.cookie })).status === 403, "BA không bỏ góp ý vào thùng rác được (403)");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { cookie: V.cookie })).status === 403, "người chỉ xem không bỏ vào thùng rác được (403)");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { cookie: O.cookie })).status === 404, "quản trị dự án khác không bỏ vào thùng rác được (404)");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { key: W2 })).status === 401, "khoá máy không xoá được góp ý (401)");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { cookie })).status === 200, "quản trị dự án bỏ góp ý vào thùng rác");
+  ok((await call("GET", `/api/admin/feedback/${tmpId}`, { cookie })).status === 404, "góp ý trong thùng rác ẩn khỏi truy cập thường (404)");
+  const inList = (await call("GET", `/api/admin/feedback?project=${slug}&limit=1000`, { cookie })).data.items ?? [];
+  ok(!inList.some((x) => x.id === tmpId), "góp ý trong thùng rác không có trong bảng góp ý");
+  ok((await call("GET", `/api/v1/machine/feedback?project=${slug}&ids=${tmpId}`, { key: W2 })).data.items?.length === 0, "worker không thấy góp ý trong thùng rác");
+  ok((await call("DELETE", `/api/admin/feedback/${tmpId}`, { cookie })).status === 404, "bỏ vào thùng rác lần hai: không tìm thấy (404)");
+  const trash = await call("GET", `/api/admin/feedback/trash?project=${slug}`, { cookie });
+  ok(trash.data.items?.some((x) => x.id === tmpId && x.deletedBy), "thùng rác liệt kê góp ý kèm người bỏ vào");
+  ok(((await call("GET", "/api/admin/feedback/trash", { cookie: V.cookie })).data.items ?? []).length === 0, "người chỉ xem không thấy thùng rác");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie: BA.cookie, body: { ids: [tmpId], action: "restore" } })).data.skipped?.[0]?.reason === "không đủ quyền", "BA không khôi phục được");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie, body: { ids: [tmpId], action: "restore" } })).data.changed === 1, "quản trị dự án khôi phục từ thùng rác");
+  ok((await call("GET", `/api/admin/feedback/${tmpId}`, { cookie })).status === 200, "góp ý đã khôi phục truy cập được lại");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie, body: { ids: [tmpId], action: "purge" } })).data.skipped?.[0]?.reason === "không có trong thùng rác", "không xoá hẳn được góp ý chưa ở trong thùng rác");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie, body: { ids: [tmpId], action: "trash" } })).data.changed === 1, "bỏ vào thùng rác hàng loạt");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie: O.cookie, body: { ids: [tmpId], action: "purge" } })).data.skipped?.[0]?.reason === "không đủ quyền", "quản trị dự án khác không xoá hẳn được góp ý này");
+  ok((await call("POST", "/api/admin/feedback/trash", { cookie, body: { ids: [tmpId], action: "purge" } })).data.changed === 1, "xoá hẳn từ thùng rác");
+  ok((await call("GET", `/api/admin/feedback/trash?project=${slug}`, { cookie })).data.items?.every((x) => x.id !== tmpId), "góp ý đã xoá hẳn không còn trong thùng rác");
+  const baProj = await call("GET", `/api/admin/projects/${slug}`, { cookie: BA.cookie });
+  ok(baProj.status === 200 && baProj.data.myRole === "analyst" && baProj.data.project.keys.length === 0, "BA thấy dự án nhưng không thấy khoá", JSON.stringify(baProj.data).slice(0, 120));
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie: BA.cookie, body: { name: "BA đổi tên" } })).status === 403, "BA không sửa được cài đặt dự án (403)");
+  ok((await call("POST", `/api/admin/projects/${slug}/rotate-secret`, { cookie: BA.cookie })).status === 403, "BA không đổi khoá ký (403)");
+  ok((await call("POST", "/api/admin/feedback", { cookie: BA.cookie, body: { ...reqBody, project: slugB } })).status === 404, "BA không tạo được yêu cầu ở dự án không được gán (404)");
+  ok((await call("GET", "/api/admin/users", { cookie: BA.cookie })).status !== 200, "BA không xem được danh sách tài khoản");
+  // Hàng đợi theo ưu tiên + cấu hình AI-dev từ hub (chỉ thắt chặt, không lộ ra cấu hình công khai).
+  const qLow = await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, title: `Ưu tiên thấp ${tag}`, priority: "low" } });
+  const qUrgent = await call("POST", "/api/admin/feedback", { cookie, body: { ...reqBody, title: `Ưu tiên khẩn ${tag}`, priority: "urgent" } });
+  const qOrder = (await call("GET", `/api/v1/machine/queue?project=${slug}`, { key: op.data.key })).data.items.map((i) => i.id);
+  ok(qOrder.indexOf(qUrgent.data.feedback?.id) !== -1 && qOrder.indexOf(qUrgent.data.feedback?.id) < qOrder.indexOf(qLow.data.feedback?.id), "hàng đợi: việc khẩn (tạo sau) đứng trước việc thấp (tạo trước)");
+  ok(qOrder.indexOf(qLow.data.feedback?.id) > qOrder.indexOf(baReq.data.feedback?.id), "hàng đợi: việc mức Cao/Bình thường đứng trước việc Thấp", JSON.stringify(qOrder.slice(0, 6)));
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features: { worker: { budgetUsd: 500, timeoutSec: null, instructions: "", boundaries: [] } } } })).status === 400, "cấu hình AI-dev: ngân sách quá trần bị từ chối (400)");
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features: { worker: { budgetUsd: 2, timeoutSec: 10, instructions: "", boundaries: [] } } } })).status === 400, "cấu hình AI-dev: thời gian dưới 60 giây bị từ chối (400)");
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie: BA.cookie, body: { features: { worker: { budgetUsd: 2, timeoutSec: null, instructions: "x", boundaries: [] } } } })).status === 403, "BA không đặt được cấu hình AI-dev (403)");
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features: { worker: { budgetUsd: 2.5, timeoutSec: 1800, instructions: "Chạy npm test trước khi commit", boundaries: ["Không đụng bảng điểm"] } } } })).status === 200, "quản trị dự án lưu cấu hình AI-dev");
+  const qHead = (await call("GET", `/api/v1/machine/queue?project=${slug}`, { key: op.data.key })).data.project;
+  ok(qHead?.worker?.budgetUsd === 2.5 && qHead.worker.timeoutSec === 1800 && qHead.worker.boundaries[0] === "Không đụng bảng điểm", "hàng đợi trả cấu hình AI-dev cho worker", JSON.stringify(qHead?.worker));
+  const pubCfg = await call("GET", `/api/v1/config?project=${slug}`);
+  ok(pubCfg.status === 200 && !JSON.stringify(pubCfg.data).includes("Chạy npm test") && pubCfg.data.features?.worker === undefined, "cấu hình công khai (widget) KHÔNG chứa cấu hình AI-dev");
   const mkFb = async (title) => (await call("POST", "/api/v1/feedback", { token: admin, body: { title } })).data.feedback?.id;
   const [b1, b2] = [await mkFb(`Hàng loạt 1 ${tag}`), await mkFb(`Hàng loạt 2 ${tag}`)];
   const bulk = await call("POST", "/api/admin/feedback/bulk", { cookie, body: { ids: [b1, b2, "khong-co-id"], approved: true } });

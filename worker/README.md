@@ -29,7 +29,7 @@ test.mjs            kiểm thử trọn vòng với agent giả (KHÔNG chạy c
 7. Cất (không xoá) thay đổi chưa commit còn sót vào `git stash`; ghi mốc lùi `PREV_SHA`.
 8. Ghi tin tiến độ, **chạy agent ở nền**, canh cờ Dừng mỗi 2 giây và trần `agent.timeoutSec`; cắt **cả nhóm tiến trình** (SIGTERM rồi SIGKILL), phần viết dở được cất vào `git stash`.
 9. Lấy chi phí từ JSON `total_cost_usd` → `addCostUsd`, `addAgentRuns: 1`.
-10. **Kiểm phạm vi:** tệp đụng ngoài `allowedPaths` → ghi `scopeViolation`; đụng `protectedPaths` (tệp bí mật) → không giao, giữ mã ở nhánh riêng, `awaiting_user`.
+10. **Kiểm phạm vi:** tệp đụng ngoài `allowedPaths` → ghi `scopeViolation` và báo `guardrail` lên hub (hiện trên thẻ + thông báo); đụng `protectedPaths` (tệp bí mật) → không giao, giữ mã ở nhánh riêng, `awaiting_user`.
 11. Quyết định theo kết quả:
     - Không có commit mới → giữ trạng thái agent đã ghi (`awaiting_user`/`rejected`/`done`); agent im lặng hoặc bị ngắt → `awaiting_user` trung thực, không để treo ở `reviewing`.
     - Có commit nhưng agent bị ngắt giữa chừng/làm lệch nhánh/viết lại lịch sử → **không giao**: commit được giữ ở nhánh `hub/<id>-…`, nhánh gốc về `PREV_SHA`.
@@ -39,6 +39,10 @@ test.mjs            kiểm thử trọn vòng với agent giả (KHÔNG chạy c
 12. **Không bao giờ tự khôi phục dữ liệu từ bản sao lưu** — khôi phục xoá mọi thao tác người dùng làm trong khoảng đó; để người quyết định.
 
 **Kiểm chứng lời khai** (`verify`): agent phải khai `--expected` một chuỗi quan sát được; worker tự tìm chuỗi đó — `{ "mode": "grep-build", "dir": ".next" }` (grep trong thư mục dựng của kho) hoặc `{ "mode": "cmd", "cmd": "docker exec app grep -rqF {expected} /app/.next" }` (`{expected}` được tự quote; mã thoát 0 = thấy). Không thấy → `verifyResult: "fail"` và `awaiting_user`, bất kể agent báo gì. Chế độ `cmd` chỉ chạy ở mức giao `deploy` (kiểm bản đang chạy thật). Không có `verify` hoặc agent không khai chuỗi → `skipped`.
+
+## Cấu hình từ hub (chỉ thắt chặt)
+
+Quản trị dự án đặt ở hub (Cài đặt → Chế độ → «Cấu hình AI làm việc»): ngân sách và thời gian tối đa mỗi lượt, ranh giới bổ sung, hướng dẫn riêng. Worker lấy **min(hub, trần cục bộ)** cho ngân sách/thời gian và **cộng thêm** ranh giới/hướng dẫn vào prompt. Hub không nới được gì: đường dẫn được sửa, lệnh dựng/triển khai, khoá, `maxDeliver` luôn là cấu hình cục bộ — hub bị chiếm quyền hay admin đặt nhầm cũng không mở rộng quyền của agent trên máy. Hàng đợi xếp theo mức ưu tiên (Khẩn trước).
 
 ## Cấu hình
 

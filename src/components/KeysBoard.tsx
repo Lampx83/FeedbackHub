@@ -29,7 +29,7 @@ export function KeyTable({ keys, onRevoke }: { keys: KeyRow[]; onRevoke: (k: Key
               <div>{k.lastUsedAt ? `Dùng lần cuối ${timeAgo(k.lastUsedAt)}` : "Chưa dùng"}</div>
             </div>
             {k.revokedAt ? null : (
-              <Button variant="secondary" size="sm" onClick={() => onRevoke(k)}>
+              <Button icon="x" variant="secondary" size="sm" onClick={() => onRevoke(k)}>
                 Thu hồi
               </Button>
             )}
@@ -68,7 +68,7 @@ function IssueKeyForm({ onClose, endpoint, title, onIssued, extra }: { onClose: 
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Huỷ
           </Button>
-          <Button type="submit" form="issue-key-form" disabled={busy || label.trim().length < 2}>
+          <Button icon="key" type="submit" form="issue-key-form" disabled={busy || label.trim().length < 2}>
             {busy ? <Spinner /> : null}
             Cấp khoá
           </Button>
