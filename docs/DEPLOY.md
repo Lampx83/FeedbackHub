@@ -33,6 +33,7 @@ openssl rand -base64 32     # → HUB_ENCRYPTION_KEY
 | `HUB_ADMIN_EMAIL`, `HUB_ADMIN_PASSWORD` | ✔ lần đầu | Tài khoản quản trị đầu tiên (mật khẩu ≥ 8 ký tự). Chỉ tạo khi **chưa có** ai; chạy lại không ghi đè mật khẩu. Sau khi đăng nhập được nên xoá `HUB_ADMIN_PASSWORD` khỏi `.env` |
 | `HUB_NAME` | không | Tên hiển thị của hệ thống (đầu trang, tiêu đề tab, đăng nhập, email/thông báo). Mặc định "Feedback Hub"; đổi không cần dựng lại, chỉ `docker compose up -d` |
 | `HUB_GOOGLE_CLIENT_ID` | không | Mã khách OAuth "Web" của Google để bật nút "Đăng nhập bằng Google" (công khai, không cần mật khẩu khách). Thêm tên miền hub vào "Authorized JavaScript origins" của mã đó. Chỉ khớp email với tài khoản quản trị đã có, không tự tạo tài khoản; đổi không cần dựng lại, chỉ `docker compose up -d` |
+| `HUB_HISTATS_SID`, `HUB_GA_ID` | không | Đếm lượt xem **trang đăng nhập** bằng Histats (mã số) và/hoặc Google Analytics 4 (`G-…`). Mặc định tắt. Bật nghĩa là trang đăng nhập tải mã của bên thứ ba; bảng điều khiển không tải (đăng nhập xong trang được nạp lại toàn bộ). Không đếm khi địa chỉ có query/hash, hoặc trang dẫn tới mang email/token. Đổi không cần dựng lại, chỉ `docker compose up -d` |
 | `HUB_PUBLIC_URL` | nên | Địa chỉ công khai có `https://` (kèm tiền tố nếu có), để in đúng đoạn mã nhúng |
 | `HUB_BASE_PATH` | | Tiền tố khi chạy dưới đường dẫn con, vd. `/feedbackhub`. Đặt LÚC BUILD |
 | `HUB_PORT` | | Cổng trên máy chủ (mặc định `3100`, chỉ mở cho `127.0.0.1`) |

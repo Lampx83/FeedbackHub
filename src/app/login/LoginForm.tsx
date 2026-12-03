@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { api } from "@/components/api";
 import { Alert, Button, Card, Field, Input, Spinner } from "@/components/ui/primitives";
+import { withBase } from "@/lib/base-path";
+import { countersLoaded } from "@/lib/view-counter";
 import { GoogleButton } from "./GoogleButton";
 
 export function LoginForm({ googleClientId }: { googleClientId?: string }) {
@@ -12,6 +14,16 @@ export function LoginForm({ googleClientId }: { googleClientId?: string }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function enterConsole() {
+    // Mã đếm lượt xem của bên thứ ba chỉ được sống ở trang đăng nhập: nạp lại cả trang để bỏ nó trước khi vào bảng điều khiển.
+    if (countersLoaded()) {
+      window.location.replace(withBase("/"));
+      return;
+    }
+    router.replace("/");
+    router.refresh();
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,8 +35,7 @@ export function LoginForm({ googleClientId }: { googleClientId?: string }) {
       setBusy(false);
       return;
     }
-    router.replace("/");
-    router.refresh();
+    enterConsole();
   }
 
   async function viaGoogle(credential: string) {
@@ -36,8 +47,7 @@ export function LoginForm({ googleClientId }: { googleClientId?: string }) {
       setBusy(false);
       return;
     }
-    router.replace("/");
-    router.refresh();
+    enterConsole();
   }
 
   // Google chỉ phục vụ nút trên https hoặc localhost (đọc ở trình duyệt; lúc dựng trên máy chủ coi như chưa có).
