@@ -1,3 +1,5 @@
+import { validGaId, validHistatsSid } from "./view-counter";
+
 /**
  * Cấu hình từ biến môi trường. Thiếu khoá bí mật khi chạy thật là lỗi to, không rơi về giá trị
  * mặc định: một khoá đoán được còn tệ hơn không chạy.
@@ -20,3 +22,8 @@ export const publicUrl = () => (process.env.HUB_PUBLIC_URL || "").replace(/\/$/,
 export const hubName = () => (process.env.HUB_NAME || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Feedback Hub";
 /** Mã khách OAuth (loại "Web") của Google để bật "Đăng nhập bằng Google". Là mã công khai (không phải bí mật); rỗng = tắt. */
 export const googleClientId = () => (process.env.HUB_GOOGLE_CLIENT_ID || "").trim();
+/** Bộ đếm lượt xem ở trang đăng nhập (mã công khai, không phải bí mật). Rỗng hoặc sai định dạng = tắt. */
+export const viewCounterIds = () => ({
+  histatsSid: validHistatsSid((process.env.HUB_HISTATS_SID || "").trim()),
+  gaId: validGaId((process.env.HUB_GA_ID || "").trim()),
+});

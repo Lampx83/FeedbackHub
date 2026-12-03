@@ -14,7 +14,7 @@
     "postinstall": "prisma generate",
     "smoke": "node scripts/smoke.mjs",
     "test:embed": "node scripts/test-embed-snippets.mjs",
-    "test:unit": "node --import tsx --test src/lib/research.test.ts worker/research.test.mjs"
+    "test:unit": "node --import tsx --test src/lib/research.test.ts src/lib/view-counter.test.ts worker/research.test.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

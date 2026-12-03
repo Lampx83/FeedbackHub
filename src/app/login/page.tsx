@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentAdmin } from "@/lib/admin-session";
-import { googleClientId, hubName } from "@/lib/env";
+import { ViewCounter } from "@/components/ViewCounter";
+import { googleClientId, hubName, viewCounterIds } from "@/lib/env";
 import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Đăng nhập" };
@@ -16,6 +17,7 @@ export default async function LoginPage() {
         </div>
         <LoginForm googleClientId={googleClientId() || undefined} />
       </div>
+      <ViewCounter {...viewCounterIds()} />
     </main>
   );
 }
