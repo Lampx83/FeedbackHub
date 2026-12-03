@@ -24,7 +24,9 @@ jobs:
       HUB_ENCRYPTION_KEY: ci-encryption-key-0123456789abcdef
       HUB_ADMIN_EMAIL: admin@example.com
       HUB_ADMIN_PASSWORD: admin123
-      HUB_TRUSTED_PROXY_HOPS: "0"
+      # Smoke giả nhiều máy khách bằng X-Forwarded-For (mỗi lần đăng nhập một IP) để không chạm giới hạn
+      # 8 lần/10 phút/IP; với 0 mọi yêu cầu bị gộp thành một IP "direct" và các bước đăng nhập sau bị 429.
+      HUB_TRUSTED_PROXY_HOPS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
