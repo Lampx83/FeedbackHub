@@ -24,7 +24,7 @@
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.2",
     "next": "^16.4.6",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.1.4",
     "react": "~19.2.9",
     "react-dom": "~19.2.9",
     "web-push": "^3.6.7",
