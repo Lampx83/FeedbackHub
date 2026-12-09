@@ -557,6 +557,21 @@ try {
     ok((await call("POST", "/api/admin/push", { cookie, body: subBody("fcm.googleapis.com") })).status === 200, "thông báo đẩy: đăng ký lại cùng thiết bị không nhân đôi");
     ok((await call("DELETE", "/api/admin/push", { cookie: O.cookie, body: { endpoint: subBody("fcm.googleapis.com").endpoint } })).status === 200 && (await call("GET", "/api/admin/push", { cookie })).data.devices >= 1, "thông báo đẩy: tài khoản khác không huỷ được thiết bị của người khác");
     ok((await call("DELETE", "/api/admin/push", { cookie, body: { endpoint: subBody("fcm.googleapis.com").endpoint } })).status === 200, "thông báo đẩy: huỷ đăng ký thiết bị");
+    // Tin tóm tắt buổi sáng: chỉ kích hoạt bằng khoá cron, không bằng phiên hay khoá máy.
+    const cronKey = process.env.HUB_CRON_SECRET;
+    const noKey = await call("POST", "/api/cron/digest", {});
+    ok(noKey.status === 401 || noKey.status === 404, "tin tóm tắt: không có khoá cron thì bị từ chối (401/404)");
+    ok([401, 404].includes((await call("POST", "/api/cron/digest", { cookie })).status), "tin tóm tắt: phiên quản trị không thay được khoá cron");
+    if (cronKey) {
+      const bad = await fetch(`${HUB}/api/cron/digest`, { method: "POST", headers: { Authorization: "Bearer sai-khoa-sai-khoa-sai-khoa-sai" } });
+      ok(bad.status === 401, "tin tóm tắt: khoá cron sai bị từ chối (401)");
+      const good = await fetch(`${HUB}/api/cron/digest`, { method: "POST", headers: { Authorization: `Bearer ${cronKey}` } });
+      const gd = await good.json();
+      ok(good.status === 200 && gd.ok === true && typeof gd.sent === "number" && !JSON.stringify(gd).includes(cronKey), "tin tóm tắt: khoá cron đúng chạy được, không lộ khoá");
+    }
+    const mf = await fetch(`${HUB}/manifest.webmanifest`);
+    const mj = await mf.json().catch(() => ({}));
+    ok(mf.status === 200 && mj.display === "standalone" && Array.isArray(mj.icons) && mj.icons.length >= 2, "PWA: manifest công khai, mở như ứng dụng, có biểu tượng");
   } else {
     ok((await call("POST", "/api/admin/push", { cookie, body: { endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } } })).status === 503, "thông báo đẩy: máy chủ chưa có khoá VAPID thì báo 503");
   }

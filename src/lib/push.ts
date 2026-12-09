@@ -57,18 +57,28 @@ export async function pushToAdmins(
     url: link(project.slug, fb.id),
     tag: `${event}-${fb.id}`,
   });
+  await deliverPush(subs, payload);
+}
+
+type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Gửi một nội dung tới các thiết bị đã đăng ký; thiết bị đã huỷ (404/410) hoặc endpoint không hợp lệ bị xoá. Trả số thiết bị gửi được. */
+export async function deliverPush(subs: Sub[], payload: string, ttl = 3600): Promise<number> {
+  if (!pushConfigured() || !subs.length) return 0;
   const opts = {
     vapidDetails: { subject: process.env.HUB_VAPID_SUBJECT || publicUrl() || "mailto:admin@example.com", publicKey: process.env.HUB_VAPID_PUBLIC!, privateKey: process.env.HUB_VAPID_PRIVATE! },
-    TTL: 3600,
+    TTL: ttl,
     timeout: 8000,
   };
   const dead: string[] = [];
+  let sent = 0;
   await Promise.allSettled(
     subs.map(async (s) => {
       if (!pushEndpointOk(s.endpoint)) return void dead.push(s.id);
       try {
         await assertPublicHttpUrl(s.endpoint);
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, opts);
+        sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) dead.push(s.id); // thiết bị đã huỷ đăng ký
@@ -76,4 +86,5 @@ export async function pushToAdmins(
     }),
   );
   if (dead.length) await prisma.pushSubscription.deleteMany({ where: { id: { in: dead } } }).catch(() => {});
+  return sent;
 }

@@ -44,6 +44,8 @@ services:
       HUB_VAPID_PUBLIC: ${HUB_VAPID_PUBLIC:-}
       HUB_VAPID_PRIVATE: ${HUB_VAPID_PRIVATE:-}
       HUB_VAPID_SUBJECT: ${HUB_VAPID_SUBJECT:-}
+      # Khoá cho cron gọi tin tóm tắt buổi sáng (tuỳ chọn, ≥ 24 ký tự; xem docs/DEPLOY.md).
+      HUB_CRON_SECRET: ${HUB_CRON_SECRET:-}
       HUB_TRUSTED_PROXY_HOPS: ${HUB_TRUSTED_PROXY_HOPS:-1}
       HUB_ALLOW_PRIVATE_WEBHOOKS: ${HUB_ALLOW_PRIVATE_WEBHOOKS:-}
     volumes:
