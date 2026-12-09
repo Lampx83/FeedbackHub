@@ -18,6 +18,13 @@ const urlB64 = (b: string) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 const pushSupported = () => typeof navigator !== "undefined" && "serviceWorker" in navigator && typeof PushManager !== "undefined" && typeof Notification !== "undefined";
+/** iPhone/iPad mở trong Safari (chưa cài lên màn hình chính): ở đây trình duyệt không có thông báo đẩy, phải cài hub như ứng dụng rồi mở từ biểu tượng. */
+const needsIosInstall = () => {
+  if (typeof navigator === "undefined") return false;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || (typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches);
+  return ios && !standalone;
+};
 const safeGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const safeSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* bỏ qua */ } };
 
@@ -177,6 +184,11 @@ export function NotificationBell() {
                   )}
                   {pushErr ? <p className="mt-1 text-[12px] text-danger">{pushErr}</p> : null}
                 </div>
+              ) : null}
+              {push.data?.enabled && needsIosInstall() ? (
+                <p className="mb-2 border-b border-line pb-2 text-[12px] text-muted">
+                  Trên iPhone: bấm nút Chia sẻ của Safari → “Thêm vào Màn hình chính”, rồi mở hub từ biểu tượng vừa thêm và bật thông báo đẩy ở đây (cần iOS 16.4 trở lên). Mỗi sáng hub sẽ gửi tin tóm tắt góp ý.
+                </p>
               ) : null}
               {perm === "unsupported" ? (
                 <span className="text-muted">Trình duyệt này không hỗ trợ thông báo trên màn hình.</span>

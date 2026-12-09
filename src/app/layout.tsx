@@ -6,9 +6,10 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 export function generateMetadata(): Metadata {
   const n = hubName();
-  return { title: { default: `${n} — Bảng điều khiển`, template: `%s — ${n}` } };
+  // appleWebApp: cho iPhone mở hub toàn màn hình khi cài lên màn hình chính (thông báo đẩy trên iOS cần cách mở này).
+  return { title: { default: `${n} — Bảng điều khiển`, template: `%s — ${n}` }, appleWebApp: { capable: true, title: n.length > 12 ? "Góp ý" : n, statusBarStyle: "default" } };
 }
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2a55e0" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
