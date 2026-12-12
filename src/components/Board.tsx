@@ -73,7 +73,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
     if (sort !== "new") u.set("sort", sort);
     if (openId) u.set("id", openId);
     const s = u.toString();
-    window.history.replaceState(null, "", s ? `/board?${s}` : "/board");
+    window.history.replaceState(null, "", withBase(s ? `/board?${s}` : "/board")); // History API không tự thêm basePath
   }, [project, status, kind, approval, dq, sort, openId]);
 
   // Tải danh sách; làm mới 15 giây một lần khi tab đang hiện.
