@@ -2,7 +2,7 @@ import { Icon } from "@/components/ui/icons";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requiresApproval } from "@/lib/approval";
+import { hasApproval, requiresApproval } from "@/lib/approval";
 import { OPEN_STATUSES, STATUSES, STATUS_LABEL, type Status } from "@/lib/status";
 import { projectFeatures } from "@/lib/project-config";
 import { projectNotify } from "@/lib/notify";
@@ -123,7 +123,7 @@ export default async function ProjectDetailPage({ params }: Props) {
                 {MODE_LABEL[p.mode] ?? p.mode}
                 {p.mode === "execute" ? ` · giao kết quả: ${DELIVER_LABEL[p.deliver] ?? p.deliver}` : ""}
               </Row>
-              <Row label="Cổng duyệt cho AI">{features.requireApproval ? `Bật${features.autoApproveRoles.length ? ` · tự duyệt vai trò: ${features.autoApproveRoles.join(", ")}` : ""}` : "Tắt"}</Row>
+              {hasApproval(p) ? <Row label="Cổng duyệt cho AI">{features.requireApproval ? `Bật${features.autoApproveRoles.length ? ` · tự duyệt vai trò: ${features.autoApproveRoles.join(", ")}` : ""}` : "Tắt"}</Row> : null}
               <Row label="Worker">
                 <span className="inline-flex items-center gap-1.5" suppressHydrationWarning>
                   <span aria-hidden className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : "bg-zinc-400/60"}`} />

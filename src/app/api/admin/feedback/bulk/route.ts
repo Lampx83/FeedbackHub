@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { allows, roleOn } from "@/lib/admin-access";
 import { requireAdminApi } from "@/lib/admin-session";
+import { hasApproval } from "@/lib/approval";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
   const { approved } = body.value;
   const ids = [...new Set(body.value.ids)];
-  const rows = await prisma.feedback.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true, approvedAt: true } });
+  const rows = await prisma.feedback.findMany({ where: { id: { in: ids } }, select: { id: true, projectId: true, approvedAt: true, project: { select: { mode: true } } } });
   const roles = new Map<string, boolean>();
   const changed: string[] = [];
   const skipped: { id: string; reason: string }[] = [];
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
       roles.set(r.projectId, role !== null && allows(role, "manage"));
     }
     if (!roles.get(r.projectId)) skipped.push({ id: r.id, reason: "không đủ quyền" });
+    else if (!hasApproval(r.project)) skipped.push({ id: r.id, reason: "dự án chỉ thu nhận, không dùng Duyệt" });
     else if (Boolean(r.approvedAt) === approved) skipped.push({ id: r.id, reason: approved ? "đã duyệt" : "chưa duyệt" });
     else changed.push(r.id);
   }

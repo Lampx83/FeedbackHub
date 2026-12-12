@@ -391,7 +391,8 @@ try {
 
   // ── cổng duyệt: khi bật, AI (reader/worker) chỉ thấy góp ý đã được con người duyệt ──
   const OPK = op.data.key;
-  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features: { requireApproval: true } } })).status === 200, "bật cổng duyệt cho dự án");
+  // Duyệt chỉ có ở dự án "Làm ngay" (đoạn trước đã chuyển dự án sang "Chỉ thu nhận").
+  ok((await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { mode: "execute", features: { requireApproval: true } } })).status === 200, "bật cổng duyệt cho dự án");
   const rList0 = await call("GET", "/api/v1/machine/feedback", { key: R });
   ok(rList0.status === 200 && rList0.data.items.length === 0, "cổng duyệt: khoá chỉ đọc không thấy góp ý chưa duyệt (danh sách)", JSON.stringify(rList0.data).slice(0, 120));
   ok((await call("GET", `/api/v1/machine/feedback/${rid}`, { key: R })).status === 403, "cổng duyệt: khoá chỉ đọc không mở được góp ý chưa duyệt theo mã (403)");
@@ -413,6 +414,18 @@ try {
   ok((await call("GET", `/api/admin/feedback?project=${slug}&approval=approved`, { cookie })).data.items.every((i) => i.id === rid), "bảng quản trị lọc đã duyệt");
   ok((await call("GET", `/api/admin/feedback?project=${slug}&approval=pending`, { cookie })).data.items.every((i) => i.id !== rid), "bảng quản trị lọc chưa duyệt không có góp ý đã duyệt");
   ok((await call("PATCH", `/api/admin/feedback/${rid}`, { cookie, body: { approved: false } })).status === 200 && (await call("GET", `/api/v1/machine/feedback/${rid}`, { key: R })).status === 403, "bỏ duyệt thì AI lại không thấy");
+  // Chuyển sang "Chỉ thu nhận": không còn Duyệt — cổng không chặn, không đặt được, không nằm trong hàng chờ duyệt.
+  await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { mode: "collect" } });
+  ok((await call("GET", `/api/v1/machine/feedback/${rid}`, { key: R })).status === 200, "chỉ thu nhận: cổng duyệt đã lưu không còn tác dụng");
+  const noAppr = await call("PATCH", `/api/admin/feedback/${rid}`, { cookie, body: { approved: true } });
+  ok(noAppr.status === 409, "chỉ thu nhận: không duyệt được (409)", `${noAppr.status}`);
+  const noBulk = await call("POST", "/api/admin/feedback/bulk", { cookie, body: { ids: [rid], approved: true } });
+  ok(noBulk.data.changed === 0 && /chỉ thu nhận/.test(noBulk.data.skipped?.[0]?.reason ?? ""), "chỉ thu nhận: duyệt hàng loạt bị bỏ qua", JSON.stringify(noBulk.data));
+  ok(!(await call("GET", `/api/admin/inbox?project=${slug}`, { cookie })).data.items.some((i) => i.reason === "approval"), "chỉ thu nhận: hộp thư không có nhóm chờ duyệt");
+  ok((await call("GET", `/api/admin/feedback?project=${slug}&approval=pending`, { cookie })).data.items.length === 0, "chỉ thu nhận: lọc chưa duyệt không trả góp ý nào");
+  ok((await call("GET", `/api/v1/config?project=${slug}`)).data.features?.planApproval === false, "chỉ thu nhận: widget không hiện ô duyệt kế hoạch");
+  await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { mode: "execute" } });
+  ok((await call("GET", `/api/v1/machine/feedback/${rid}`, { key: R })).status === 403, "chuyển lại Làm ngay: cổng duyệt đã lưu có hiệu lực lại");
 
   // ── "Cần bạn quyết định" + duyệt hàng loạt + quy tắc tự duyệt (người quyết, máy không được) ──
   const inbox0 = await call("GET", `/api/admin/inbox?project=${slug}`, { cookie });

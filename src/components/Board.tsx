@@ -22,7 +22,7 @@ type Item = {
   reporterName: string;
   reporterRole: string | null;
   createdAt: string;
-  project: { slug: string; name: string };
+  project: { slug: string; name: string; mode: string };
   _count: { messages: number; attachments: number };
 };
 
@@ -30,12 +30,15 @@ export type Filters = { project: string; status: string; kind: string; q: string
 
 const OPEN_VALUE = OPEN_STATUSES.join(",");
 
-export function Board({ projects, creatable, initial }: { projects: { slug: string; name: string }[]; creatable: { slug: string; name: string }[]; initial: Filters }) {
+export function Board({ projects, creatable, initial }: { projects: { slug: string; name: string; mode: string }[]; creatable: { slug: string; name: string; mode: string }[]; initial: Filters }) {
   const [creating, setCreating] = useState(false);
   const [project, setProject] = useState(initial.project);
   const [status, setStatus] = useState(initial.status);
   const [kind, setKind] = useState(initial.kind);
-  const [approval, setApproval] = useState(initial.approval ?? "");
+  // Duyệt chỉ có ở dự án "Làm ngay": không có dự án nào như vậy trong phạm vi đang xem thì ẩn cả bộ lọc.
+  const showApproval = projects.some((p) => p.mode === "execute" && (!project || p.slug === project));
+  const [approvalFilter, setApproval] = useState(initial.approval ?? "");
+  const approval = showApproval ? approvalFilter : "";
   const [sort, setSort] = useState(initial.sort ?? "new");
   const [q, setQ] = useState(initial.q);
   const [dq, setDq] = useState(initial.q);
@@ -113,7 +116,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
     };
   }, [project, status, kind, approval, dq, sort, limit]);
 
-  const pickable = (items ?? []).filter((i) => !i.approvedAt);
+  const pickable = (items ?? []).filter((i) => i.project.mode === "execute" && !i.approvedAt);
   const chosenAll = (items ?? []).filter((i) => picked.has(i.id)).map((i) => i.id);
   const chosen = pickable.filter((i) => picked.has(i.id)).map((i) => i.id);
   async function bulkApprove() {
@@ -213,11 +216,13 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
                 </option>
               ))}
             </Select>
-            <Select aria-label="Lọc theo duyệt" value={approval} onChange={(e) => setApproval(e.target.value)} className="w-auto max-w-full">
-              <option value="">Duyệt: tất cả</option>
-              <option value="pending">Chưa duyệt</option>
-              <option value="approved">Đã duyệt</option>
-            </Select>
+            {showApproval ? (
+              <Select aria-label="Lọc theo duyệt" value={approval} onChange={(e) => setApproval(e.target.value)} className="w-auto max-w-full">
+                <option value="">Duyệt: tất cả</option>
+                <option value="pending">Chưa duyệt</option>
+                <option value="approved">Đã duyệt</option>
+              </Select>
+            ) : null}
             <Select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)} className="w-auto max-w-full">
               <option value="new">Mới nhất trước</option>
               <option value="old">Cũ nhất trước</option>
@@ -275,7 +280,7 @@ export function Board({ projects, creatable, initial }: { projects: { slug: stri
                     <KindBadge kind={it.kind} />
                     {it.priority && it.priority !== "normal" ? <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${it.priority === "urgent" ? "bg-red-100 text-red-900 dark:bg-red-400/15 dark:text-red-300" : it.priority === "high" ? "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-300" : "bg-surface-2 text-muted ring-1 ring-inset ring-line"}`}>{PRIORITY_LABEL[it.priority as Priority] ?? it.priority}</span> : null}
                     <StatusBadge status={it.status} />
-                    {it.approvedAt ? <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300">Đã duyệt</span> : null}
+                    {it.approvedAt && it.project.mode === "execute" ? <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300">Đã duyệt</span> : null}
                   </span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted" suppressHydrationWarning>

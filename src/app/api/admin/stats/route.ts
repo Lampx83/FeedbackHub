@@ -3,7 +3,7 @@ import { projectFilter, projectScope } from "@/lib/admin-access";
 import { requireAdminApi } from "@/lib/admin-session";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { projectFeatures } from "@/lib/project-config";
+import { requiresApproval } from "@/lib/approval";
 import { OPEN_STATUSES } from "@/lib/status";
 
 export const runtime = "nodejs";
@@ -67,13 +67,13 @@ export async function GET(req: Request) {
       where: { projectId: { in: ids }, ...notQ, status: { in: ["pending", "reviewing"] } },
       orderBy: { createdAt: "asc" },
       take: 6,
-      select: { id: true, title: true, status: true, kind: true, createdAt: true, approvedAt: true, project: { select: { slug: true, name: true } } },
+      select: { id: true, title: true, status: true, kind: true, createdAt: true, approvedAt: true, projectId: true, project: { select: { slug: true, name: true } } },
     }),
     prisma.feedback.findMany({
       where: { projectId: { in: ids }, ...notQ },
       orderBy: { createdAt: "desc" },
       take: 8,
-      select: { id: true, title: true, status: true, kind: true, reporterName: true, createdAt: true, project: { select: { slug: true, name: true } } },
+      select: { id: true, title: true, status: true, kind: true, reporterName: true, createdAt: true, approvedAt: true, projectId: true, project: { select: { slug: true, name: true } } },
     }),
   ]);
 
@@ -85,10 +85,14 @@ export async function GET(req: Request) {
   const openM = count(openByProject), bugM = count(bugsByProject), newM = count(newByProject);
   const lastM = new Map(lastByProject.map((x) => [x.projectId, x._max.createdAt]));
 
-  const gated = projects.filter((p) => projectFeatures(p).requireApproval).map((p) => p.id);
+  const gated = projects.filter(requiresApproval).map((p) => p.id);
+  const gatedSet = new Set(gated);
   const awaitingApproval = gated.length
     ? await prisma.feedback.count({ where: { projectId: { in: gated }, ...notQ, approvedAt: null, status: { in: ["pending", "reviewing"] } } })
     : 0;
+
+  // Nhãn "Chưa duyệt" tính theo TỪNG dự án: danh sách gộp nhiều dự án, chỉ dự án bật cổng duyệt mới gắn nhãn.
+  const flag = <T extends { projectId: string; approvedAt: Date | null }>(rows: T[]) => rows.map((r) => ({ ...r, needsApproval: gatedSet.has(r.projectId) && !r.approvedAt }));
 
   return json({
     days,
@@ -109,7 +113,7 @@ export async function GET(req: Request) {
     byProject: projects
       .map((p) => ({ slug: p.slug, name: p.name, open: openM.get(p.id) ?? 0, bugs: bugM.get(p.id) ?? 0, created: newM.get(p.id) ?? 0, last: lastM.get(p.id)?.toISOString() ?? null }))
       .sort((x, y) => y.open - x.open || x.name.localeCompare(y.name)),
-    attention,
-    recent,
+    attention: flag(attention),
+    recent: flag(recent),
   });
 }

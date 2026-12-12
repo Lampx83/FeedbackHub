@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allows, requireProjectIdApi } from "@/lib/admin-access";
+import { hasApproval } from "@/lib/approval";
 import { addMessage, transition } from "@/lib/feedback";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -52,6 +53,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const a = await requireProjectIdApi(fb.projectId, needManage ? "manage" : "write", "Không tìm thấy góp ý");
   if (!a.ok) return a.response;
   const { project, ...feedback } = fb;
+  if (body.value.approved !== undefined && !hasApproval(project)) return fail(409, "Dự án ở chế độ “Chỉ thu nhận” không dùng Duyệt");
   // Duyệt / bỏ duyệt: quyết định của con người (máy không có đường nào đặt được). Ghi vào nhật ký để truy vết.
   if (body.value.approved !== undefined && body.value.approved !== Boolean(fb.approvedAt)) {
     await prisma.feedback.update({

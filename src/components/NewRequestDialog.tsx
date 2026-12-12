@@ -17,7 +17,7 @@ export function NewRequestDialog({
   onCreated,
 }: {
   open: boolean;
-  projects: { slug: string; name: string }[];
+  projects: { slug: string; name: string; mode: string }[];
   defaultProject: string;
   onClose: () => void;
   onCreated: (id: string) => void;
@@ -33,13 +33,14 @@ export function NewRequestDialog({
   const [requirePlan, setRequirePlan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hasApproval = projects.find((p) => p.slug === project)?.mode === "execute";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     const r = await api<Created>("/api/admin/feedback", {
-      body: { project, kind, priority, title, context: context || undefined, desired, criteria, pagePath: pagePath.trim() || undefined, requirePlan: requirePlan || undefined },
+      body: { project, kind, priority, title, context: context || undefined, desired, criteria, pagePath: pagePath.trim() || undefined, requirePlan: (hasApproval && requirePlan) || undefined },
     });
     setBusy(false);
     if (!r.ok) return setError(r.error);
@@ -52,7 +53,7 @@ export function NewRequestDialog({
       onClose={onClose}
       size="lg"
       title="Tạo yêu cầu chỉnh sửa"
-      description="Viết đủ để người (hoặc AI) xử lý hiểu cần làm gì và biết khi nào là xong. Yêu cầu vẫn phải được duyệt như mọi góp ý."
+      description={`Viết đủ để người (hoặc AI) xử lý hiểu cần làm gì và biết khi nào là xong.${hasApproval ? " Yêu cầu vẫn phải được duyệt như mọi góp ý." : ""}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Huỷ</Button>
@@ -94,10 +95,12 @@ export function NewRequestDialog({
         <Field label="Trang áp dụng (không bắt buộc)" hint="Đường dẫn trong ứng dụng, bắt đầu bằng «/». Bỏ trống nếu áp dụng cho cả hệ thống.">
           <Input value={pagePath} onChange={(e) => setPagePath(e.target.value)} maxLength={200} placeholder="/reports/weekly" />
         </Field>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4" checked={requirePlan} onChange={(e) => setRequirePlan(e.target.checked)} />
-          <span>Yêu cầu AI trình kế hoạch cho tôi duyệt trước khi sửa mã</span>
-        </label>
+        {hasApproval ? (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={requirePlan} onChange={(e) => setRequirePlan(e.target.checked)} />
+            <span>Yêu cầu AI trình kế hoạch cho tôi duyệt trước khi sửa mã</span>
+          </label>
+        ) : null}
       </form>
     </Modal>
   );

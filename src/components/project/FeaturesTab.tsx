@@ -11,7 +11,7 @@ const FLAGS = [
   { key: "elementPicker", label: "Chỉ vào phần tử", description: "Người gửi bấm chọn đúng chỗ trên trang cần sửa; hub ghi lại vị trí và đoạn chữ đó." },
   { key: "voice", label: "Nhập bằng giọng nói", description: "Cho đọc nội dung góp ý thay vì gõ." },
   { key: "attachments", label: "Đính kèm tệp", description: "Cho đính kèm ảnh chụp màn hình hoặc tài liệu vào góp ý." },
-  { key: "planApproval", label: "Duyệt kế hoạch trước khi làm", description: "Worker trình kế hoạch, được duyệt rồi mới sửa mã. Chỉ có nghĩa ở chế độ “Làm ngay”." },
+  { key: "planApproval", label: "Duyệt kế hoạch trước khi làm", description: "Worker trình kế hoạch, được duyệt rồi mới sửa mã." },
   { key: "successCriteria", label: "Tiêu chí hoàn thành", description: "Cho người gửi mô tả thế nào là xong để hub kiểm chứng sau khi làm." },
 ] as const;
 type FlagKey = (typeof FLAGS)[number]["key"];
@@ -27,13 +27,13 @@ export function FeaturesTab({ project, save }: { project: ProjectData; save: Sav
         <h2 className="text-base font-semibold">Tính năng của nút nổi</h2>
         <p className="mt-1 text-sm text-muted">Bật hoặc tắt từng tính năng người gửi thấy trong nút nổi và ngăn kéo góp ý.</p>
         <div className="mt-2 divide-y divide-line">
-          {FLAGS.map((f) => (
+          {FLAGS.filter((f) => f.key !== "planApproval" || project.mode === "execute").map((f) => (
             <Switch key={f.key} checked={flags[f.key]} onChange={(v) => setFlags((s) => ({ ...s, [f.key]: v }))} label={f.label} description={f.description} />
           ))}
         </div>
         <SaveBar dirty={dirty} busy={bar.busy} error={bar.error} saved={bar.saved} onSave={() => void bar.run({ features: flags })} onReset={() => setFlags(Object.fromEntries(FLAGS.map((f) => [f.key, project.features[f.key]])) as Record<FlagKey, boolean>)} />
       </Card>
-      <ApprovalSection project={project} save={save} />
+      {project.mode === "execute" ? <ApprovalSection project={project} save={save} /> : null}
       <EntryPointsSection project={project} save={save} />
       <ScreenshotSection project={project} save={save} />
       <ModelsSection project={project} save={save} />
