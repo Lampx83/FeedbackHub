@@ -33,11 +33,13 @@ export async function GET(req: Request) {
   const scope = projectFilter(await projectScope(a.admin));
   // Luôn ràng theo dự án được phép; ?project=… chỉ thu hẹp thêm.
   const projectWhere = { ...scope, ...(u.get("project") ? { slug: u.get("project")! } : {}) };
+  // Lọc theo duyệt chỉ có nghĩa ở dự án "Làm ngay".
+  const approval = u.get("approval") === "approved" || u.get("approval") === "pending" ? u.get("approval") : null;
   const where = {
-    project: projectWhere,
+    project: approval ? { ...projectWhere, mode: "execute" } : projectWhere,
     ...(u.get("status") ? { status: { in: u.get("status")!.split(",") } } : {}),
     ...(u.get("kind") ? { kind: { in: u.get("kind")!.split(",") } } : {}),
-    ...(u.get("approval") === "approved" ? { approvedAt: { not: null } } : u.get("approval") === "pending" ? { approvedAt: null } : {}),
+    ...(approval === "approved" ? { approvedAt: { not: null } } : approval === "pending" ? { approvedAt: null } : {}),
     ...(u.get("q") ? { OR: [{ title: { contains: u.get("q")!, mode: "insensitive" as const } }, { body: { contains: u.get("q")!, mode: "insensitive" as const } }] } : {}),
   };
   const orderBy = SORTS[(u.get("sort") ?? "new") as keyof typeof SORTS] ?? SORTS.new;
@@ -60,7 +62,7 @@ export async function GET(req: Request) {
       where,
       orderBy,
       take: limit,
-      include: { project: { select: { slug: true, name: true } }, _count: { select: { messages: true, attachments: true } } },
+      include: { project: { select: { slug: true, name: true, mode: true } }, _count: { select: { messages: true, attachments: true } } },
     }),
     prisma.feedback.groupBy({ by: ["status"], where: { project: projectWhere }, _count: { _all: true } }),
   ]);

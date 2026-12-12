@@ -183,7 +183,7 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <StatusBadge status={fb.status} />
                 <KindBadge kind={fb.kind} />
-                {fb.approvedAt ? <Badge className="bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300">Đã duyệt</Badge> : null}
+                {fb.approvedAt && fb.project.mode === "execute" ? <Badge className="bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300">Đã duyệt</Badge> : null}
                 {fb.type ? <Badge className="bg-surface-2 text-muted ring-1 ring-inset ring-line">{fb.type}</Badge> : null}
               </div>
             ) : null}
@@ -395,7 +395,7 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
           <div className="space-y-2.5 border-t border-line bg-surface px-5 py-3">
             {actionError ? <Alert tone="error">{actionError}</Alert> : null}
             <Textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Trả lời người gửi (hiện trong luồng trao đổi và gửi webhook cho ứng dụng)…" rows={2} aria-label="Trả lời người gửi" className="min-h-16 resize-y" />
-            {data?.canManage === false ? (
+            {fb.project.mode !== "execute" ? null : data?.canManage === false ? (
               <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-[13px] text-muted">
                 {fb.approvedAt ? "Yêu cầu đã được duyệt." : "Yêu cầu chưa được duyệt."} Vai trò của bạn trả lời được; duyệt và đổi trạng thái do quản trị dự án làm.
               </p>

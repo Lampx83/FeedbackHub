@@ -100,7 +100,8 @@ export function publicConfig(p: Project) {
     anonymousSubmit: p.anonymousSubmit,
     types: projectTypes(p),
     // Cấu hình AI-dev là nội bộ (hướng dẫn, ranh giới) — widget không cần, không để lộ.
-    features: (({ worker: _w, ...f }) => f)(projectFeatures(p)),
+    // Duyệt kế hoạch chỉ có ở dự án "Làm ngay" (xem lib/approval) — widget không hiện ô chọn ở dự án chỉ thu nhận.
+    features: (({ worker: _w, ...f }) => ({ ...f, planApproval: f.planApproval && p.mode === "execute" }))(projectFeatures(p)),
     theme: theme.ok ? theme.value : {},
     /** Chỉ thông báo đồng ý nghiên cứu (phiên bản, liên kết); KHÔNG lộ thí nghiệm/nhánh/muối. null = không bật. */
     research: publicResearch(parseResearch(p.research)),

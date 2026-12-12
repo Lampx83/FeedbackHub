@@ -16,7 +16,7 @@ export type DigestStats = {
   created: { projectId: string; title: string }[];
   /** Tin nhắn mới của người gửi trong cửa sổ, theo dự án. */
   replies: { projectId: string }[];
-  /** Số góp ý còn mở theo dự án và số trong đó chưa duyệt. */
+  /** Số góp ý còn mở theo dự án và số trong đó chưa duyệt (chỉ dự án "Làm ngay" mới có Duyệt). */
   open: Map<string, { total: number; unapproved: number }>;
 };
 
@@ -55,7 +55,7 @@ export function composeDigest(stats: DigestStats, allowed: Set<string> | "all", 
     lines.push("Không có góp ý mới và không còn việc nào đang mở.");
   } else {
     lines.push(`${hours} giờ qua: ${created.length} góp ý mới, ${replies} tin nhắn mới`);
-    lines.push(`Còn mở: ${open}${open ? ` (chưa duyệt ${unapproved})` : ""}`);
+    lines.push(`Còn mở: ${open}${unapproved ? ` (chưa duyệt ${unapproved})` : ""}`);
     if (perProject.length) lines.push(perProject.slice(0, 4).map((p) => `${clip(flat(p.name), 24)} ${p.n}`).join(" · ") + (perProject.length > 4 ? " · …" : ""));
     if (created[0]) lines.push(`Mới nhất: ${clip(flat(created[0].title), 90)} (${clip(flat(name.get(created[0].projectId) ?? ""), 24)})`);
   }
@@ -70,7 +70,7 @@ async function loadStats(now: Date, hours: number): Promise<DigestStats> {
     prisma.feedback.findMany({ where: { ...live, createdAt: { gte: since }, source: { not: "import" } }, orderBy: { createdAt: "desc" }, take: 500, select: { projectId: true, title: true } }),
     prisma.message.findMany({ where: { role: "user", kind: "chat", createdAt: { gte: since }, feedback: live }, take: 1000, select: { feedback: { select: { projectId: true } } } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { ...live, status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }),
-    prisma.feedback.groupBy({ by: ["projectId"], where: { ...live, status: { in: [...OPEN_STATUSES] }, approvedAt: null }, _count: { _all: true } }),
+    prisma.feedback.groupBy({ by: ["projectId"], where: { ...live, status: { in: [...OPEN_STATUSES] }, approvedAt: null, project: { mode: "execute" } }, _count: { _all: true } }),
   ]);
   const unapproved = new Map(openUnapproved.map((r) => [r.projectId, r._count._all]));
   const open = new Map(openAll.map((r) => [r.projectId, { total: r._count._all, unapproved: unapproved.get(r.projectId) ?? 0 }]));

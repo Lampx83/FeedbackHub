@@ -8,7 +8,7 @@ import { Alert, Badge, Card, KindBadge, Select, StatusBadge } from "./ui/primiti
 import { KIND_LABEL, STATUSES, STATUS_LABEL, type Status } from "@/lib/status";
 
 type Day = { date: string; created: number; done: number };
-type Row = { id: string; title: string; status: string; kind: string; createdAt: string; approvedAt?: string | null; reporterName?: string; project: { slug: string; name: string } };
+type Row = { id: string; title: string; status: string; kind: string; createdAt: string; approvedAt?: string | null; needsApproval?: boolean; reporterName?: string; project: { slug: string; name: string } };
 type Stats = {
   days: number;
   kpi: { open: number; awaiting: number; bugsOpen: number; created: number; createdPrev: number; done: number; avgResolveSeconds: number | null; awaitingApproval: number; approvalEnabled: boolean };
@@ -150,7 +150,7 @@ function BarRows({ rows, href }: { rows: { key: string; label: string; value: nu
   );
 }
 
-function FeedList({ items, approvalEnabled, empty }: { items: Row[]; approvalEnabled?: boolean; empty: string }) {
+function FeedList({ items, empty }: { items: Row[]; empty: string }) {
   if (!items.length) return <p className="py-3 text-sm text-muted">{empty}</p>;
   return (
     <ul className="divide-y divide-line">
@@ -159,7 +159,7 @@ function FeedList({ items, approvalEnabled, empty }: { items: Row[]; approvalEna
           <Link href={`/board?project=${encodeURIComponent(it.project.slug)}&id=${it.id}`} className="block py-2.5 hover:bg-surface-2/60">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 flex-1 basis-48 break-words text-sm font-medium leading-snug">{it.title}</span>
-              <span className="flex items-center gap-1.5"><KindBadge kind={it.kind} /><StatusBadge status={it.status} />{approvalEnabled && !it.approvedAt ? <Badge className="bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-300">Chưa duyệt</Badge> : null}</span>
+              <span className="flex items-center gap-1.5"><KindBadge kind={it.kind} /><StatusBadge status={it.status} />{it.needsApproval ? <Badge className="bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-300">Chưa duyệt</Badge> : null}</span>
             </div>
             <div className="mt-0.5 text-[13px] text-muted" suppressHydrationWarning>{it.project.name} · {it.reporterName ? `${it.reporterName} · ` : ""}{timeAgo(it.createdAt)}</div>
           </Link>
@@ -243,12 +243,12 @@ export function Dashboard({ projects }: { projects: { slug: string; name: string
             <Card className="p-4 sm:p-5">
               <h2 className="text-base font-semibold">Cần chú ý</h2>
               <p className="mb-1 text-[13px] text-muted">Việc chờ lâu nhất, chưa xong.</p>
-              <FeedList items={data.attention} approvalEnabled={k.approvalEnabled} empty="Không có việc nào đang chờ. 🎉" />
+              <FeedList items={data.attention} empty="Không có việc nào đang chờ. 🎉" />
             </Card>
             <Card className="p-4 sm:p-5">
               <h2 className="text-base font-semibold">Mới nhất</h2>
               <p className="mb-1 text-[13px] text-muted">Góp ý vừa gửi.</p>
-              <FeedList items={data.recent} approvalEnabled={k.approvalEnabled} empty="Chưa có góp ý nào." />
+              <FeedList items={data.recent} empty="Chưa có góp ý nào." />
             </Card>
           </div>
 

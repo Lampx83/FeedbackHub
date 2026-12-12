@@ -2,7 +2,7 @@ import { projectFilter, projectScope } from "@/lib/admin-access";
 import { requireAdminApi } from "@/lib/admin-session";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { projectFeatures } from "@/lib/project-config";
+import { requiresApproval } from "@/lib/approval";
 
 export const runtime = "nodejs";
 
@@ -31,13 +31,13 @@ export async function GET(req: Request) {
   const scope = await projectScope(a.admin);
   const projects = await prisma.project.findMany({
     where: { ...projectFilter(scope), ...(slug ? { slug } : {}) },
-    select: { id: true, slug: true, name: true, features: true },
+    select: { id: true, slug: true, name: true, mode: true, features: true },
   });
   const empty = { counts: { approval: 0, check: 0, stuck: 0, stale: 0, total: 0 }, items: [] as unknown[] };
   if (!projects.length) return json(empty);
   const byId = new Map(projects.map((p) => [p.id, p]));
   const ids = projects.map((p) => p.id);
-  const gated = projects.filter((p) => projectFeatures(p).requireApproval).map((p) => p.id);
+  const gated = projects.filter(requiresApproval).map((p) => p.id);
   const now = Date.now();
   const notQ = { kind: { not: "question" } } as const;
   const select = {

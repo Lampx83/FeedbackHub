@@ -3,7 +3,7 @@
  * `transition()` để Event và webhook không bao giờ bị bỏ sót (DGXL từng phải dùng trigger DB vì
  * agent ghi thẳng bằng SQL; ở hub agent chỉ gọi API nên chặn được ở đây).
  */
-import { AUTO_APPROVER, autoApproveRule } from "./approval";
+import { AUTO_APPROVER, autoApproveRule, hasApproval } from "./approval";
 import { notifyExternal } from "./notify";
 import type { Feedback, Prisma, Project } from "@prisma/client";
 import { decrypt, hmacHex } from "./crypto";
@@ -98,7 +98,7 @@ export async function createFeedback(project: Project, reporter: Reporter, input
       refDensity: refDensity({ pagePath, pageTarget, body: input.body }),
       successCriteria: input.successCriteria?.trim() || null,
       priority: input.priority ?? null,
-      planApproval: input.requirePlan ? "requested" : null,
+      planApproval: input.requirePlan && hasApproval(project) ? "requested" : null,
       aiProvider: input.aiProvider ?? null,
       aiModel: input.aiModel ?? null,
       ...(autoRule ? { approvedAt: new Date(), approvedBy: AUTO_APPROVER } : {}),
