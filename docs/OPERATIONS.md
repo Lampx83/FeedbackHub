@@ -80,3 +80,14 @@ Mỗi góp ý ghi: số vòng hỏi lại, số lượt chạy AI, chi phí (USD
 - **Giao ở mức `branch` vẫn bắn webhook `feedback.status` với trạng thái `done`.** Worker đặt `done` ngay khi mở nhánh, dù mã chưa chạy ở môi trường thật. Ứng dụng chủ nên coi `done` + `liveAt` rỗng là "đã có nhánh, chờ người duyệt triển khai".
 - **`widget.js` nặng ~85 KB (~25 KB nén gzip)**, tải bất đồng bộ và không chặn trang. Reverse proxy nên bật nén.
 - **Smoke trên hub chạy trong Docker** cần `SMOKE_HOOK_HOST=host.docker.internal` để hub gọi ngược được máy bạn.
+
+
+## Thông báo đẩy cho người góp ý (sinh viên…)
+
+Dùng chung khoá VAPID với thông báo của quản trị viên (`HUB_VAPID_*`), nhưng lưu ở bảng riêng `ReporterPushSubscription` (khoá theo dự án + `uid` của người góp ý). Không cần cấu hình thêm ở ứng dụng chủ: chỉ cần widget phiên bản ≥ 1.2.0 (tự có ô "Nhận thông báo khi có trả lời" trong ngăn kéo).
+
+**Người dùng bật thế nào:** mở ngăn kéo góp ý → "Bật thông báo" → trang `/notify` của hub.
+- **Android (Chrome):** bấm "Bật thông báo" → "Cho phép". Không cần cài gì thêm (thêm vào màn hình chính là tuỳ chọn).
+- **iPhone/iPad (iOS 16.4+):** phải mở bằng Safari → Chia sẻ → *Thêm vào Màn hình chính* → mở ứng dụng "Góp ý" từ Màn hình chính → "Bật thông báo". Trang `/notify` có hướng dẫn từng bước.
+
+**Kiểm tra sau khi triển khai:** `GET /notify`, `/notify/manifest.webmanifest`, `/sw.js` đều `200`; `GET /api/v1/push` không token `401`. Quản trị viên/AI trả lời một góp ý của người đã bật thì thiết bị của họ nhận thông báo; đăng ký hết hạn tự bị dọn. Không có công cụ gửi thử tới người thật — thử bằng tài khoản của chính bạn.

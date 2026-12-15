@@ -9,6 +9,7 @@ import type { Feedback, Prisma, Project } from "@prisma/client";
 import { decrypt, hmacHex } from "./crypto";
 import type { HubUser } from "./auth-user";
 import { prisma } from "./prisma";
+import { notifyReporter } from "./reporter-push";
 import { researchEvent, researchForNew } from "./research-db";
 import { OPEN_STATUSES, type Actor, type GuardrailKind, type Status } from "./status";
 
@@ -211,6 +212,8 @@ export async function transition(
   if (opts.message && opts.message.role !== "user" && (opts.message.kind ?? "chat") === "chat") {
     dispatchWebhook(project, "feedback.reply", updated, opts.message);
   }
+  // Người góp ý nhận thông báo đẩy khi góp ý của chính họ có trả lời mới / hoàn thành / không thực hiện (nền, lỗi bị nuốt).
+  notifyReporter(project, updated, { from: fb.status, to, message: opts.message });
   return updated;
 }
 
@@ -226,6 +229,7 @@ export async function addMessage(
   const updated = await prisma.feedback.update({ where: { id: fb.id }, data: { updatedAt: new Date() } });
   if (m.role !== "user" && (m.kind ?? "chat") === "chat") dispatchWebhook(project, "feedback.reply", updated, m);
   if (m.role === "user" && (m.kind ?? "chat") === "chat") notifyExternal(project, updated, "reply", m.body);
+  notifyReporter(project, updated, { from: updated.status, to: null, message: m });
   return msg;
 }
 

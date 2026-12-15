@@ -310,6 +310,10 @@ curl -X POST https://feedback.example.com/api/v1/feedback \
 - [ ] Token hết hạn (đặt `exp` 1 phút rồi chờ) → widget tự xin token mới, không báo lỗi.
 - [ ] Khoá ký không xuất hiện trong mã nguồn trang hay lịch sử git.
 
+## Thông báo đẩy cho người dùng (tuỳ chọn, không cần sửa mã)
+
+Từ widget 1.2.0, ngăn kéo có ô **"Nhận thông báo khi có trả lời"**: người dùng bật trên điện thoại thì được báo khi góp ý của chính họ có trả lời (xem [API.md](API.md#push--thông-báo-đẩy-cho-người-góp-ý)). Ứng dụng chủ không phải làm gì thêm, miễn là: hub có khoá VAPID; widget chạy với token người dùng (không ẩn danh); nếu ứng dụng chủ khác nguồn với hub thì nguồn đó đã nằm trong `allowedOrigins`. Bấm vào thông báo mở lại **trang gửi góp ý** (`pageUrl`) nên widget phải có mặt ở trang đó.
+
 ## Cho AI tích hợp giúp bạn
 
 Repo có sẵn skill cho Claude Code tại [`.claude/skills/integrate-feedback-hub/SKILL.md`](../.claude/skills/integrate-feedback-hub/SKILL.md). Trong thư mục ứng dụng của bạn, nói với Claude: *"Tích hợp Feedback Hub vào ứng dụng này"* — nó sẽ đọc framework, thêm endpoint token và thẻ script đúng chỗ.

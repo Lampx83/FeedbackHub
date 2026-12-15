@@ -590,6 +590,57 @@ try {
   }
   ok((await fetch(`${HUB}/sw.js`)).status === 200, "service worker tải được công khai (/sw.js)");
 
+  // ── thông báo đẩy cho NGƯỜI GÓP Ý: đăng ký thiết bị bằng token người dùng của ứng dụng chủ, cách ly giữa người với người ──
+  const nres = await fetch(`${HUB}/notify`, { redirect: "manual" });
+  ok(nres.status === 200, "trang /notify (cài đặt thông báo cho người góp ý) tải được công khai", String(nres.status));
+  const nman = await fetch(`${HUB}/notify/manifest.webmanifest?k=${"a".repeat(12)}.${"b".repeat(12)}.${"c".repeat(12)}`);
+  const nmj = await nman.json().catch(() => ({}));
+  ok(nman.status === 200 && nmj.display === "standalone" && /\/notify\?k=/.test(nmj.start_url) && nmj.id !== undefined, "manifest riêng của /notify: mở như ứng dụng, start_url mang token liên kết");
+  const nman0 = await (await fetch(`${HUB}/notify/manifest.webmanifest?k=${encodeURIComponent("<script>")}`)).json().catch(() => ({}));
+  ok(typeof nman0.start_url === "string" && !nman0.start_url.includes("script"), "manifest /notify: token sai định dạng bị bỏ, không phản chiếu vào start_url");
+  const rdev = (n) => ({ endpoint: `https://fcm.googleapis.com/wpush/${tag}-r${n}`, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } });
+  ok((await call("GET", "/api/v1/push")).status === 401, "thông báo người góp ý: chưa có token thì 401");
+  ok((await call("POST", "/api/v1/push", { body: rdev(0) })).status === 401, "thông báo người góp ý: đăng ký không token → 401");
+  ok((await call("DELETE", "/api/v1/push", { body: { endpoint: rdev(0).endpoint } })).status === 401, "thông báo người góp ý: huỷ không token → 401");
+  ok((await call("POST", "/api/v1/push", { token: forged, body: rdev(0) })).status === 401, "thông báo người góp ý: token ký sai khoá → 401");
+  ok((await call("POST", "/api/v1/push", { key: W2, body: rdev(0) })).status === 401, "thông báo người góp ý: khoá máy không đăng ký được → 401");
+  ok((await call("POST", "/api/v1/push/link")).status === 401, "token liên kết: không token → 401");
+  const rpInfo = await call("GET", "/api/v1/push", { token: staff });
+  if (rpInfo.data.enabled) {
+    ok(typeof rpInfo.data.publicKey === "string" && rpInfo.data.publicKey.length > 40 && rpInfo.data.devices === 0 && !JSON.stringify(rpInfo.data).includes("PRIVATE"), "thông báo người góp ý: trả khoá công khai + số thiết bị (0), không lộ khoá riêng");
+    ok((await call("POST", "/api/v1/push", { token: staff, body: { endpoint: "https://evil.example.com/x", keys: rdev(1).keys } })).status === 400, "thông báo người góp ý: endpoint ngoài dịch vụ đẩy bị từ chối (chống SSRF)");
+    ok((await call("POST", "/api/v1/push", { token: staff, body: { endpoint: "http://fcm.googleapis.com/x", keys: rdev(1).keys } })).status === 400, "thông báo người góp ý: endpoint không HTTPS bị từ chối");
+    ok((await call("POST", "/api/v1/push", { token: staff, body: { endpoint: "khong-phai-url" } })).status === 400, "thông báo người góp ý: thân yêu cầu sai bị từ chối (400)");
+    // token liên kết: cấp bằng token thường; chỉ dùng được cho /push, không đọc/gửi được góp ý, không tự gia hạn
+    const lk = await call("POST", "/api/v1/push/link", { token: staff });
+    ok(lk.status === 200 && typeof lk.data.token === "string" && lk.data.expiresIn <= 24 * 3600, "token liên kết: cấp được cho người đã đăng nhập, sống ≤ 24 giờ");
+    ok((await call("GET", "/api/v1/feedback", { token: lk.data.token })).status === 401, "token liên kết: KHÔNG đọc được danh sách góp ý (khác audience)");
+    ok((await call("POST", "/api/v1/feedback", { token: lk.data.token, body: { title: "gửi bằng token liên kết" } })).status === 401, "token liên kết: KHÔNG gửi được góp ý");
+    ok((await call("POST", "/api/v1/push/link", { token: lk.data.token })).status === 401, "token liên kết: không tự gia hạn (xin token liên kết mới bằng chính nó → 401)");
+    ok((await call("GET", "/api/v1/push", { token: staff, headers: {} })).data.devices === 0 && (await call("GET", "/api/v1/push", { token: lk.data.token })).status === 200, "token liên kết: dùng được cho /api/v1/push");
+    ok((await call("GET", "/api/v1/push", { token: expired })).status === 401, "thông báo người góp ý: token hết hạn → 401");
+    // đăng ký thiết bị
+    ok((await call("POST", "/api/v1/push", { token: lk.data.token, body: rdev(1) })).status === 200, "thông báo người góp ý: đăng ký thiết bị bằng token liên kết");
+    ok((await call("POST", "/api/v1/push", { token: staff, body: rdev(1) })).status === 200, "thông báo người góp ý: đăng ký lại cùng thiết bị bằng token thường không nhân đôi");
+    ok((await call("GET", "/api/v1/push", { token: staff })).data.devices === 1, "thông báo người góp ý: người đăng ký thấy 1 thiết bị");
+    ok((await call("GET", "/api/v1/push", { token: other })).data.devices === 0, "thông báo người góp ý: người khác KHÔNG thấy thiết bị của người đó (cách ly)");
+    ok((await call("DELETE", "/api/v1/push", { token: other, body: { endpoint: rdev(1).endpoint } })).status === 200 && (await call("GET", "/api/v1/push", { token: staff })).data.devices === 1, "thông báo người góp ý: người khác biết endpoint cũng KHÔNG huỷ được thiết bị của người đó");
+    ok((await call("DELETE", "/api/v1/push", { token: staff, body: { endpoint: rdev(1).endpoint } })).status === 200 && (await call("GET", "/api/v1/push", { token: staff })).data.devices === 0, "thông báo người góp ý: huỷ thiết bị của chính mình");
+    // giới hạn thiết bị
+    for (let i = 10; i < 15; i++) await call("POST", "/api/v1/push", { token: staff, body: rdev(i) });
+    ok((await call("POST", "/api/v1/push", { token: staff, body: rdev(99) })).status === 400 && (await call("GET", "/api/v1/push", { token: staff })).data.devices === 5, "thông báo người góp ý: tối đa 5 thiết bị mỗi người");
+    ok((await call("POST", "/api/v1/push", { token: other, body: rdev(99) })).status === 200, "thông báo người góp ý: giới hạn tính riêng từng người");
+    for (let i = 10; i < 15; i++) await call("DELETE", "/api/v1/push", { token: staff, body: { endpoint: rdev(i).endpoint } });
+    await call("DELETE", "/api/v1/push", { token: other, body: { endpoint: rdev(99).endpoint } });
+    // quản trị trả lời / đổi trạng thái góp ý của người có thiết bị: không lỗi (gửi nền; không có dịch vụ đẩy thật trong smoke)
+    await call("POST", "/api/v1/push", { token: staff, body: rdev(20) });
+    const pfb = (await call("POST", "/api/v1/feedback", { token: staff, body: { title: `Góp ý để thử thông báo trả lời ${tag}`, type: curTypes[0].id } })).data.feedback?.id;
+    ok((await call("PATCH", `/api/admin/feedback/${pfb}`, { cookie, body: { message: "Đã xem, cảm ơn bạn." } })).status === 200, "quản trị trả lời góp ý của người đã bật thông báo: thao tác thành công, không bị thông báo làm hỏng");
+    await call("DELETE", "/api/v1/push", { token: staff, body: { endpoint: rdev(20).endpoint } });
+  } else {
+    ok((await call("POST", "/api/v1/push", { token: staff, body: rdev(1) })).status === 503, "thông báo người góp ý: máy chủ chưa có khoá VAPID thì báo 503");
+  }
+
   // ── thông báo: chuông trong bảng điều khiển + cấu hình email/webhook ──
   const feed0 = await call("GET", "/api/admin/notifications", { cookie });
   ok(feed0.status === 200 && Array.isArray(feed0.data.items) && typeof feed0.data.unread === "number", "chuông thông báo trả danh sách + số chưa đọc");

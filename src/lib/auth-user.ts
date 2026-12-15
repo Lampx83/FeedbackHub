@@ -1,5 +1,5 @@
 import type { Project } from "@prisma/client";
-import { decodeJwt, jwtVerify } from "jose";
+import { SignJWT, decodeJwt, jwtVerify } from "jose";
 import { decrypt } from "./crypto";
 import { fail } from "./http";
 import { prisma } from "./prisma";
@@ -12,6 +12,12 @@ export type UserAuth =
   | { ok: false; response: ReturnType<typeof fail> };
 
 export const TOKEN_AUDIENCE = "feedback-hub";
+/**
+ * Token "liên kết thông báo": hub tự ký (bằng khoá của dự án) để trang /notify xác nhận người góp ý khi đăng ký thiết bị.
+ * Khác `aud` với token thường nên CHỈ dùng được cho /api/v1/push — không đọc/gửi góp ý được. Sống tối đa 23 giờ.
+ */
+export const NOTIFY_LINK_AUDIENCE = "feedback-hub-notify";
+export const NOTIFY_LINK_TTL_SECONDS = 23 * 3600;
 
 /** Ghi nhận "ứng dụng đã tích hợp": gọi sau khi token đã qua kiểm chữ ký. Chỉ ghi nếu mốc cũ hơn 5 phút. */
 function touchWidget(project: Project, req: Request) {
@@ -32,7 +38,7 @@ function touchWidget(project: Project, req: Request) {
  * khoá của dự án; hub tự tra dự án từ claim `prj` rồi kiểm chữ ký. Không có token thì chỉ cho
  * qua (ẩn danh) khi dự án bật `anonymousSubmit` và gọi kèm header X-Hub-Project.
  */
-export async function authenticateUser(req: Request): Promise<UserAuth> {
+export async function authenticateUser(req: Request, audience: string = TOKEN_AUDIENCE): Promise<UserAuth> {
   const url = new URL(req.url);
   const header = req.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : url.searchParams.get("t");
@@ -51,7 +57,7 @@ export async function authenticateUser(req: Request): Promise<UserAuth> {
       const secret = new TextEncoder().encode(decrypt(project.signingSecretEnc));
       const { payload } = await jwtVerify(token, secret, {
         algorithms: ["HS256"],
-        audience: TOKEN_AUDIENCE,
+        audience,
         clockTolerance: 30,
       });
       if (!payload.exp) return { ok: false, response: fail(401, "Token phải có thời hạn (exp)") };
@@ -61,7 +67,8 @@ export async function authenticateUser(req: Request): Promise<UserAuth> {
       const uid = typeof payload.uid === "string" ? payload.uid : "";
       const name = typeof payload.name === "string" ? payload.name : "";
       if (!uid || !name) return { ok: false, response: fail(401, "Token thiếu uid hoặc name") };
-      touchWidget(project, req);
+      // Chỉ token do ứng dụng chủ ký mới là bằng chứng "widget đã tích hợp"; token liên kết đi từ trang /notify của chính hub (Origin = hub).
+      if (audience === TOKEN_AUDIENCE) touchWidget(project, req);
       return {
         ok: true,
         project,
@@ -89,3 +96,27 @@ export const isProjectAdmin = (p: Project, u: HubUser | null) =>
 
 export const canSubmit = (p: Project, u: HubUser | null) =>
   p.submitRoles.length === 0 || (!!u && !!u.role && p.submitRoles.includes(u.role));
+
+/** Cấp token liên kết thông báo cho người đã xác thực (xem NOTIFY_LINK_AUDIENCE). */
+export async function mintNotifyLink(project: Project, user: HubUser): Promise<string> {
+  const secret = new TextEncoder().encode(decrypt(project.signingSecretEnc));
+  return new SignJWT({ prj: project.slug, uid: user.uid, name: user.name })
+    .setProtectedHeader({ alg: "HS256" })
+    .setAudience(NOTIFY_LINK_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(`${NOTIFY_LINK_TTL_SECONDS}s`)
+    .sign(secret);
+}
+
+/** Đọc `aud` của token (chưa kiểm chữ ký) chỉ để chọn cách kiểm; việc xác thực thật vẫn do authenticateUser làm. */
+export function bearerAudience(req: Request): string | null {
+  const header = req.headers.get("authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : new URL(req.url).searchParams.get("t");
+  if (!token) return null;
+  try {
+    const aud = decodeJwt(token).aud;
+    return Array.isArray(aud) ? (aud[0] ?? null) : (aud ?? null);
+  } catch {
+    return null;
+  }
+}
