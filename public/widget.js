@@ -1666,16 +1666,15 @@
       else {
         var label = S.push.devices > 0 ? t("push_manage") : t("push_btn");
         // Liên kết thật (không phải window.open sau khi gọi mạng) để trình duyệt di động không chặn cửa sổ mới.
-        pushBox.appendChild(S.pushLink
-          ? h("div", null, h("a", { class: "btn sm pri", href: S.pushLink.url, target: "_blank", rel: "noopener", text: label }))
-          : h("div", null, h("button", { type: "button", class: "btn sm", disabled: true, text: t("push_wait") })));
+        if (S.pushLink) pushBox.appendChild(h("div", null, h("a", { class: "btn sm pri", href: S.pushLink.url, target: "_blank", rel: "noopener", text: label })));
+        else if (!S.pushLinkFail) pushBox.appendChild(h("div", null, h("button", { type: "button", class: "btn sm", disabled: true, text: t("push_wait") })));
       }
       pushBox.hidden = false;
     }
     function loadPushLink() {
       if (S.pushLink && Date.now() - S.pushLink.at < 3600000) return Promise.resolve();
       return api("POST", "/push/link").then(function (r) {
-        if (!r.ok || !r.data || typeof r.data.token !== "string") return;
+        if (!r.ok || !r.data || typeof r.data.token !== "string") { S.pushLinkFail = true; paintPush(); return; }
         S.pushLink = { url: hub + "/notify?k=" + encodeURIComponent(r.data.token), at: Date.now() };
         paintPush();
       });

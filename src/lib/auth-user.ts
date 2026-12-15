@@ -67,7 +67,8 @@ export async function authenticateUser(req: Request, audience: string = TOKEN_AU
       const uid = typeof payload.uid === "string" ? payload.uid : "";
       const name = typeof payload.name === "string" ? payload.name : "";
       if (!uid || !name) return { ok: false, response: fail(401, "Token thiếu uid hoặc name") };
-      touchWidget(project, req);
+      // Chỉ token do ứng dụng chủ ký mới là bằng chứng "widget đã tích hợp"; token liên kết đi từ trang /notify của chính hub (Origin = hub).
+      if (audience === TOKEN_AUDIENCE) touchWidget(project, req);
       return {
         ok: true,
         project,
