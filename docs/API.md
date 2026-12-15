@@ -100,6 +100,23 @@ Widget gọi khi hiện luồng trao đổi. Chỉ ghi sự kiện `exposure` kh
 ### `GET /research` · `POST /research { optOut }` — tham gia nghiên cứu
 `GET` → `{ enabled, consentVersion, noticeUrl, optedOut }` (hoặc `{ enabled: false }`). `POST { "optOut": true|false }` từ chối / tham gia lại; góp ý vẫn được xử lý như thường.
 
+### `/push` — thông báo đẩy cho người góp ý
+
+Để người góp ý (sinh viên…) nhận thông báo trên điện thoại khi góp ý **của chính họ** có trả lời mới, hoàn thành hoặc không được thực hiện. Cần máy chủ có khoá VAPID (`HUB_VAPID_PUBLIC/PRIVATE`; không có thì `GET` trả `{ "enabled": false }` và `POST` trả `503`). Đăng ký thiết bị xảy ra ở trang **`/notify`** của hub (service worker phải cùng nguồn với hub; iPhone chỉ nhận khi hub được thêm vào Màn hình chính) — widget chỉ hiện trạng thái và mở trang đó. Quyền: mọi thao tác chỉ chạm tới đăng ký của **chính người trong token** (`uid` + dự án); không có đường nào theo endpoint trần.
+
+Xác thực: token người dùng thường, **hoặc** token liên kết thông báo (xem bên dưới).
+
+| Gọi | Kết quả |
+|---|---|
+| `GET /push` | `{ enabled, publicKey, devices }` — `devices` = số thiết bị đã đăng ký của người gọi |
+| `POST /push { endpoint, keys: { p256dh, auth } }` | Đăng ký (hoặc đăng ký lại) một thiết bị. `endpoint` phải là `https` của dịch vụ đẩy trình duyệt đã biết (FCM, Mozilla, Apple, Windows) — nơi khác `400` (chống SSRF). Tối đa **5 thiết bị**/người/dự án (`400`). Cùng một thiết bị đổi người đăng nhập thì thuộc về người đăng ký sau cùng |
+| `DELETE /push { endpoint }` | Huỷ thiết bị của chính mình. Luôn `200`, không tiết lộ endpoint có thuộc người khác hay không |
+| `POST /push/link` | (token **thường**) → `{ token, expiresIn }`: **token liên kết thông báo**, `aud=feedback-hub-notify`, sống 23 giờ. Widget dùng để mở `https://HUB/notify?k=<token>`. Token này **chỉ** dùng được cho `/push` (không đọc/gửi được góp ý, không tự gia hạn) nên đưa lên thanh địa chỉ vẫn an toàn hơn token thường |
+
+**Khi nào gửi:** quản trị viên hoặc AI đăng tin kiểu `chat` (không phải `progress`/`system`) vào góp ý, hoặc góp ý chuyển sang `done`/`rejected`. Không gửi cho: tin của chính người gửi, mục hỏi đáp (`kind=question`), góp ý trong thùng rác. Nội dung chỉ gồm tiêu đề góp ý của chính người nhận và ~110 ký tự đầu của câu trả lời. Thiết bị đã huỷ (`404/410`) bị dọn tự động.
+
+**Mở đúng góp ý:** bấm thông báo mở `pageUrl` của góp ý (trang ứng dụng chủ nơi gửi) kèm `#fh-open=<id>`; widget trên trang đó tự mở ngăn kéo và nhảy tới đúng góp ý (rồi bỏ phần `#` khỏi thanh địa chỉ). Góp ý không có `pageUrl` thì mở trang `/notify` của hub.
+
 ### `POST /feedback/{id}/attachments` — đính kèm tệp
 
 `multipart/form-data`, trường `file`. ≤ 10 MB, ≤ 12 tệp/góp ý; loại không được phép ⇒ `415`.

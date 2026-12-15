@@ -62,22 +62,33 @@ export async function pushToAdmins(
 
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
 
-/** Gửi một nội dung tới các thiết bị đã đăng ký; thiết bị đã huỷ (404/410) hoặc endpoint không hợp lệ bị xoá. Trả số thiết bị gửi được. */
-export async function deliverPush(subs: Sub[], payload: string, ttl = 3600): Promise<number> {
-  if (!pushConfigured() || !subs.length) return 0;
-  const opts = {
+/** Bảng đăng ký cần dọn khi thiết bị đã huỷ: của quản trị viên hay của người góp ý. */
+export type PushTable = "admin" | "reporter";
+
+/** Hàm gửi một thông báo tới một thiết bị; ném lỗi có `statusCode` khi dịch vụ đẩy từ chối. Tách ra để kiểm thử không cần mạng. */
+export type PushSender = (sub: Sub, payload: string, ttl: number) => Promise<void>;
+
+const sendWithWebPush: PushSender = async (s, payload, ttl) => {
+  await assertPublicHttpUrl(s.endpoint);
+  await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, {
     vapidDetails: { subject: process.env.HUB_VAPID_SUBJECT || publicUrl() || "mailto:admin@example.com", publicKey: process.env.HUB_VAPID_PUBLIC!, privateKey: process.env.HUB_VAPID_PRIVATE! },
     TTL: ttl,
     timeout: 8000,
-  };
+  });
+};
+
+/**
+ * Lõi gửi: gọi `send` cho từng thiết bị; thiết bị đã huỷ (404/410) hoặc endpoint không thuộc dịch vụ đẩy đã biết
+ * thì gom lại và gọi `purge` xoá khỏi CSDL. Lỗi khác (mạng, 5xx) giữ nguyên đăng ký để lần sau thử lại. Trả số thiết bị gửi được.
+ */
+export async function deliverVia(send: PushSender, purge: (ids: string[]) => Promise<unknown>, subs: Sub[], payload: string, ttl = 3600): Promise<number> {
   const dead: string[] = [];
   let sent = 0;
   await Promise.allSettled(
     subs.map(async (s) => {
       if (!pushEndpointOk(s.endpoint)) return void dead.push(s.id);
       try {
-        await assertPublicHttpUrl(s.endpoint);
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, opts);
+        await send(s, payload, ttl);
         sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
@@ -85,6 +96,16 @@ export async function deliverPush(subs: Sub[], payload: string, ttl = 3600): Pro
       }
     }),
   );
-  if (dead.length) await prisma.pushSubscription.deleteMany({ where: { id: { in: dead } } }).catch(() => {});
+  if (dead.length) await Promise.resolve(purge(dead)).catch(() => {});
   return sent;
+}
+
+/** Gửi một nội dung tới các thiết bị đã đăng ký; thiết bị đã huỷ (404/410) hoặc endpoint không hợp lệ bị xoá. Trả số thiết bị gửi được. */
+export async function deliverPush(subs: Sub[], payload: string, ttl = 3600, table: PushTable = "admin"): Promise<number> {
+  if (!pushConfigured() || !subs.length) return 0;
+  const purge = (ids: string[]) =>
+    table === "reporter"
+      ? prisma.reporterPushSubscription.deleteMany({ where: { id: { in: ids } } })
+      : prisma.pushSubscription.deleteMany({ where: { id: { in: ids } } });
+  return deliverVia(sendWithWebPush, purge, subs, payload, ttl);
 }

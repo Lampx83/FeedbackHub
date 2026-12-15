@@ -42,6 +42,23 @@ model PushSubscription {
   @@index([adminId])
 }
 
+/// Đăng ký nhận thông báo đẩy của NGƯỜI GÓP Ý (sinh viên…): nhận tin khi góp ý của chính họ có trả lời mới.
+/// Người góp ý không có tài khoản trong hub nên khoá là (projectId, reporterId) — `uid` do ứng dụng chủ cấp trong token.
+/// Bảng riêng, không đụng PushSubscription của quản trị viên. Mỗi trình duyệt/thiết bị một dòng.
+model ReporterPushSubscription {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  reporterId String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([projectId, reporterId])
+}
+
 model AdminUser {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -133,6 +150,8 @@ model Project {
   keys     ApiKey[]
   memories Memory[]
   optOuts  ResearchOptOut[]
+
+  reporterPushSubs ReporterPushSubscription[]
 }
 
 /// Người gửi đề nghị không dùng dữ liệu của mình cho nghiên cứu (điều 6 của điều khoản nghiên cứu). Góp ý của họ vẫn

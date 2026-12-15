@@ -14,7 +14,7 @@ async function allOrigins(): Promise<Set<string>> {
 }
 
 const HEADERS = {
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Hub-Project",
   "Access-Control-Max-Age": "600",
   Vary: "Origin",

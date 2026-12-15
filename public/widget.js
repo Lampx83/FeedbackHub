@@ -107,6 +107,15 @@
     list_empty: "Chưa có góp ý nào.",
     awaiting_box:
       "Có {n} góp ý đang chờ bạn trả lời (xếp lên đầu danh sách). Mở từng góp ý, đọc câu hỏi cuối và trả lời đúng ý được hỏi — trả lời «ok» thường chưa đủ để làm tiếp.",
+    push_title: "Nhận thông báo khi có trả lời",
+    push_desc: "Điện thoại sẽ báo ngay khi góp ý của bạn có trả lời, kể cả khi đã đóng trang.",
+    push_btn: "Bật thông báo",
+    push_on: "Đã bật thông báo trên {n} thiết bị.",
+    push_manage: "Thiết lập thiết bị này",
+    push_wait: "Đang chuẩn bị…",
+    push_blocked: "Thông báo đang bị chặn trong trình duyệt này. Hãy cho phép ở cài đặt trình duyệt (biểu tượng ổ khoá cạnh địa chỉ) rồi tải lại trang.",
+    push_unsupported: "Trình duyệt này không hỗ trợ thông báo đẩy. Hãy dùng Chrome/Edge/Firefox, hoặc Safari trên iPhone sau khi thêm vào Màn hình chính.",
+    push_ios: "iPhone/iPad: cần thêm vào Màn hình chính trước. Bấm nút để xem hướng dẫn từng bước.",
     sent_at: "gửi lúc {t} ({e} trước)",
     from_page: "từ trang {p}",
     whole_system: "toàn hệ thống",
@@ -227,6 +236,15 @@
     list_empty: "Nothing sent yet.",
     awaiting_box:
       "{n} item(s) are waiting for your reply (listed first). Open each one, read the last question and answer what was asked — “ok” is usually not enough to continue.",
+    push_title: "Get notified when someone replies",
+    push_desc: "Your phone will alert you as soon as your feedback gets a reply, even after you close the page.",
+    push_btn: "Turn on notifications",
+    push_on: "Notifications are on for {n} device(s).",
+    push_manage: "Set up this device",
+    push_wait: "Preparing…",
+    push_blocked: "Notifications are blocked in this browser. Allow them in the browser settings (the padlock icon next to the address), then reload.",
+    push_unsupported: "This browser does not support push notifications. Use Chrome/Edge/Firefox, or Safari on iPhone after adding to the Home Screen.",
+    push_ios: "iPhone/iPad: add this to the Home Screen first. Press the button for step-by-step instructions.",
     sent_at: "sent at {t} ({e} ago)",
     from_page: "from page {p}",
     whole_system: "whole system",
@@ -484,6 +502,9 @@
     ".btn.ok:hover:not([disabled]){background:#047857;filter:brightness(1.1)}",
     ".btn.dg{color:var(--dg);border-color:var(--dg)}",
     ".btn.sm{padding:4px 10px;font-size:.88em}",
+    "a.btn{display:inline-block;text-decoration:none;text-align:center}",
+    ".note.pushbox{flex-direction:column;align-items:stretch;gap:6px;text-align:left}",
+    ".pushbox .pt{font-weight:600}",
     ".btn[disabled]{opacity:.55;cursor:not-allowed}",
     ".seg{display:flex;border:1px solid var(--bd);border-radius:calc(var(--r) * .85);padding:2px}",
     ".seg button{flex:1;border:0;background:transparent;border-radius:calc(var(--r) * .7);padding:6px 8px;cursor:pointer}",
@@ -734,6 +755,7 @@
     var S = {
       open: false, picking: false, items: [], awaiting: [], openId: null, cards: {}, files: [], target: null,
       sel: null, scope: "page", fabHidden: false, pathHidden: false, openedVia: null, gen: 0, busy: false, dup: null,
+      push: null, pushAt: 0, pushLink: null, pendingOpen: null,
     };
 
     /* — DOM gốc — */
@@ -1319,13 +1341,14 @@
     }
 
     /* ──────────────────── Danh sách + thẻ góp ý ──────────────────── */
-    var listSec = null, listHead, awaitBox, listEl, emptyEl;
+    var listSec = null, listHead, awaitBox, listEl, emptyEl, pushBox;
     if (!anon) {
       listHead = h("div", { class: "lh" });
       awaitBox = h("div", { class: "warn", hidden: true });
+      pushBox = h("div", { class: "note pushbox", hidden: true });
       listEl = h("div", { class: "list" });
       emptyEl = h("div", { class: "empty", text: t("list_empty") });
-      listSec = h("div", { class: "lsec" }, [listHead, awaitBox, emptyEl, listEl]);
+      listSec = h("div", { class: "lsec" }, [listHead, awaitBox, pushBox, emptyEl, listEl]);
     }
 
     function spinner() { return h("span", { class: "spin", "aria-hidden": "true" }); }
@@ -1593,6 +1616,12 @@
         if (!r.ok || !r.data) return;
         S.items = (r.data.items || []).filter(function (x) { return x.kind !== "question"; });
         renderList();
+        // Mở đúng góp ý khi người dùng bấm vào thông báo đẩy (liên kết mang #fh-open=<id>).
+        if (S.pendingOpen) {
+          var pid = S.pendingOpen;
+          S.pendingOpen = null;
+          if (S.cards[pid]) revealCard(pid);
+        }
       });
     }
     function loadSummary() {
@@ -1603,6 +1632,79 @@
         paintBadge();
         renderList();
       });
+    }
+
+    /* ──────────────────── Thông báo đẩy cho người góp ý ────────────────────
+       Việc đăng ký thiết bị diễn ra ở trang /notify của hub (service worker phải cùng nguồn với hub, và iPhone chỉ cho
+       thông báo khi hub được thêm vào Màn hình chính) — widget chỉ hiện trạng thái và mở trang đó bằng một liên kết ngắn hạn.
+       Mọi lỗi ở đây đều im lặng: ô thông báo ẩn đi, phần còn lại của widget không bị ảnh hưởng. */
+    function pushCapability() {
+      try {
+        var ua = navigator.userAgent || "";
+        var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        var can = "serviceWorker" in navigator && typeof W.PushManager !== "undefined" && typeof W.Notification !== "undefined";
+        if (!can) return ios ? "ios" : "unsupported"; // Safari trên iOS chưa thêm vào Màn hình chính không có PushManager
+        // Quyền thông báo tính theo nguồn: chỉ đọc được "bị chặn" khi widget cùng nguồn với hub.
+        var sameOrigin = false;
+        try { sameOrigin = new URL(hub).origin === location.origin; } catch (e) {}
+        if (sameOrigin && W.Notification.permission === "denied") return "blocked";
+        return "ok";
+      } catch (e) {
+        return "unsupported";
+      }
+    }
+    function paintPush() {
+      if (!pushBox) return;
+      pushBox.textContent = "";
+      if (!S.push) { pushBox.hidden = true; return; }
+      var cap = pushCapability();
+      pushBox.appendChild(h("div", { class: "pt", text: t("push_title") }));
+      if (S.push.devices > 0) pushBox.appendChild(h("div", { text: t("push_on", { n: S.push.devices }) }));
+      else if (cap === "ok" || cap === "ios") pushBox.appendChild(h("div", { text: cap === "ios" ? t("push_ios") : t("push_desc") }));
+      if (cap === "blocked") pushBox.appendChild(h("div", { text: t("push_blocked") }));
+      else if (cap === "unsupported") pushBox.appendChild(h("div", { text: t("push_unsupported") }));
+      else {
+        var label = S.push.devices > 0 ? t("push_manage") : t("push_btn");
+        // Liên kết thật (không phải window.open sau khi gọi mạng) để trình duyệt di động không chặn cửa sổ mới.
+        pushBox.appendChild(S.pushLink
+          ? h("div", null, h("a", { class: "btn sm pri", href: S.pushLink.url, target: "_blank", rel: "noopener", text: label }))
+          : h("div", null, h("button", { type: "button", class: "btn sm", disabled: true, text: t("push_wait") })));
+      }
+      pushBox.hidden = false;
+    }
+    function loadPushLink() {
+      if (S.pushLink && Date.now() - S.pushLink.at < 3600000) return Promise.resolve();
+      return api("POST", "/push/link").then(function (r) {
+        if (!r.ok || !r.data || typeof r.data.token !== "string") return;
+        S.pushLink = { url: hub + "/notify?k=" + encodeURIComponent(r.data.token), at: Date.now() };
+        paintPush();
+      });
+    }
+    function loadPush(force) {
+      if (anon || !pushBox) return Promise.resolve();
+      if (!force && Date.now() - S.pushAt < 30000) return Promise.resolve();
+      S.pushAt = Date.now();
+      return api("GET", "/push").then(function (r) {
+        if (!r.ok || !r.data || !r.data.enabled) { S.push = null; paintPush(); return; }
+        S.push = { devices: r.data.devices | 0 };
+        paintPush();
+        if (pushCapability() !== "blocked" && pushCapability() !== "unsupported") return loadPushLink();
+      }).catch(function () {});
+    }
+
+    /* ── bấm vào thông báo đẩy → trang của ứng dụng chủ mở kèm #fh-open=<id> → widget mở đúng góp ý ── */
+    function consumeDeepLink() {
+      if (anon) return;
+      var m = /(?:^|[#&])fh-open=([\w-]{6,64})/.exec(location.hash || "");
+      if (!m) return;
+      S.pendingOpen = m[1];
+      try {
+        // Bỏ dấu vết khỏi thanh địa chỉ nhưng giữ nguyên history.state (các framework như Next.js dựa vào đó).
+        var rest = (location.hash || "").replace(/(^#|&)fh-open=[\w-]*/, "").replace(/^#/, "").replace(/^&/, "");
+        history.replaceState(history.state, "", location.pathname + location.search + (rest ? "#" + rest : ""));
+      } catch (e) {}
+      if (!mountEl && !S.open) { S.openedVia = S.openedVia || "fab"; setOpen(true); }
+      else loadList();
     }
 
     /* ──────────────────── Nút nổi, ngăn kéo ──────────────────── */
@@ -1712,6 +1814,7 @@
         if (F.shot && F.shot.checked) captureShot();
         loadList();
         loadSummary();
+        loadPush();
         startOpenTimers();
         setTimeout(function () { try { F.title.focus(); } catch (e) {} }, 0);
       } else {
@@ -1821,8 +1924,9 @@
       }), true);
     }
     on(document, "visibilitychange", guard(function () {
-      if (visible()) { loadSummary(); if (S.open || mountEl) loadList(); }
+      if (visible()) { loadSummary(); if (S.open || mountEl) { loadList(); loadPush(); } }
     }));
+    on(W, "hashchange", guard(consumeDeepLink));
     function api_open() {
       if (mountEl) {
         try { host.scrollIntoView({ block: "start" }); } catch (e) {}
@@ -2044,9 +2148,11 @@
 
     if (!anon) {
       loadSummary();
+      consumeDeepLink();
       timers.summary = setInterval(guard(function () { if (visible()) loadSummary(); }), 60000);
       if (mountEl) {
         loadList();
+        loadPush();
         timers.poll = setInterval(guard(function () { if (visible()) loadList(); }), 10000);
         timers.clock = setInterval(guard(function () {
           var now = Date.now();
@@ -2142,7 +2248,7 @@
 
   W.FeedbackHub = {
     __loaded: true,
-    version: "1.1.0",
+    version: "1.2.0",
     init: function (o) {
       explicitInit = true;
       var base = DATA_SCRIPT && DATA_SCRIPT.dataset.project ? readData(DATA_SCRIPT) : {};
