@@ -72,3 +72,6 @@ export const GUARDRAIL_LABEL: Record<GuardrailKind, string> = {
   rollback: "Triển khai hỏng, hệ thống đã quay lui",
   error: "Không chạy được agent",
 };
+
+/** Tên hiện cho người gửi ở mọi tin do AI viết (worker, MCP/CLI làm tay, token cá nhân của quản trị viên). Không mượn tên người thật. */
+export const AI_AUTHOR = "AI Agent";

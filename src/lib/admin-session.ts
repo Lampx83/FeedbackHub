@@ -76,9 +76,9 @@ export async function requireAdminApi(opts: { sessionOnly?: boolean } = {}) {
   const hasCookie = Boolean((await cookies()).get(SESSION_COOKIE)?.value);
   if (!hasCookie && !opts.sessionOnly) {
     const viaToken = await tokenAdmin();
-    if (viaToken) return { ok: true, admin: viaToken } as const;
+    if (viaToken) return { ok: true, admin: viaToken, viaToken: true } as const;
   }
   if (await isCrossSiteRequest()) return { ok: false, response: fail(403, "Yêu cầu từ trang khác không được chấp nhận") } as const;
   const admin = await currentAdmin();
-  return admin ? ({ ok: true, admin } as const) : ({ ok: false, response: fail(401, "Chưa đăng nhập") } as const);
+  return admin ? ({ ok: true, admin, viaToken: false } as const) : ({ ok: false, response: fail(401, "Chưa đăng nhập") } as const);
 }

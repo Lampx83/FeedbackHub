@@ -305,7 +305,7 @@ server.registerTool(
     description:
       "Gửi một tin nhắn đối thoại (kind chat) cho NGƯỜI GỬI góp ý — họ sẽ được báo qua ứng dụng của họ. Viết bằng tiếng Việt thường như nói với " +
       "đồng nghiệp không rành kỹ thuật: nói rõ đã đổi cái gì ở màn hình nào; cấm tiếng lóng (commit, build, deploy, tên tệp mã nguồn). " +
-      "Đừng hứa thời gian. Muốn ghi bước làm dở dang thì dùng hub_progress. Cũng có thể đặt kind='progress' hoặc 'system' nếu cần.",
+      "Đừng hứa thời gian. Xưng \"tôi\" (tên hiện ra là \"AI Agent\"), không xưng \"em\"/\"thầy\". Muốn ghi bước làm dở dang thì dùng hub_progress. Cũng có thể đặt kind='progress' hoặc 'system' nếu cần.",
     inputSchema: {
       id: z.string().min(1),
       body: messageBody.describe("Nội dung tin nhắn, tiếng Việt, dễ hiểu."),
@@ -453,7 +453,7 @@ server.registerPrompt(
    - Không bao giờ: xoá dữ liệu thật, đẩy mã (push)/triển khai nếu chưa được giao rõ, đụng tệp bí mật, đặt hộ phán quyết nghiệm thu của người gửi.
 
 6. BÁO KẾT QUẢ cho người gửi bằng hub_reply, như nói với đồng nghiệp KHÔNG rành kỹ thuật:
-   nói rõ đã đổi cái gì và ở màn hình nào, điều họ tự kiểm chứng được. Cấm tiếng lóng (build, commit, deploy, branch, tên tệp mã nguồn, mã lỗi). Đừng tự hứa thời gian.
+   nói rõ đã đổi cái gì và ở màn hình nào, điều họ tự kiểm chứng được. Cấm tiếng lóng (build, commit, deploy, branch, tên tệp mã nguồn, mã lỗi). Đừng tự hứa thời gian. Xưng "tôi" (tên hiện cho người gửi là "AI Agent"); không xưng "em", "thầy", "anh/chị" cho mình và không mượn danh một người cụ thể.
 
 7. ĐẶT TRẠNG THÁI bằng hub_set_status, trung thực:
    - done: CHỈ khi thay đổi đã thật sự lên/được áp dụng; kèm note ≤ 500 ký tự nói đã làm gì (và expected_string nếu có chuỗi nhìn thấy được).

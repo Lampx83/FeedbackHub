@@ -222,7 +222,7 @@ Khoá hiện **một lần** lúc cấp, hub chỉ lưu băm. Thu hồi có hi�
   "at": "2026-11-21T08:00:00.000Z",
   "feedback": { "id": "…", "title": "…", "status": "awaiting_user", "kind": "function",
                 "type": "add", "reporterId": "u-123", "reporterName": "Nguyễn Văn A", "adminNote": "…" },
-  "message": { "role": "ai", "kind": "chat", "authorName": "Trợ lý AI", "body": "…" }
+  "message": { "role": "ai", "kind": "chat", "authorName": "AI Agent", "body": "…" }
 }
 ```
 

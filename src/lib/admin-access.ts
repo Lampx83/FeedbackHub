@@ -58,7 +58,7 @@ export async function requireProjectApi(slug: string, level: Level) {
   const role = p ? await roleOn(a.admin, p.id) : null;
   if (!p || !role) return { ok: false, response: fail(404, "Không có dự án này") } as Denied;
   if (!allows(role, level)) return { ok: false, response: fail(403, "Vai trò của bạn ở dự án này chưa được làm việc này") } as Denied;
-  return { ok: true, admin: a.admin, projectId: p.id, role } as const;
+  return { ok: true, admin: a.admin, viaToken: a.viaToken, projectId: p.id, role } as const;
 }
 
 /** Quyền trên dự án theo id (dùng cho góp ý, tệp, khoá). `projectId` null = đối tượng toàn hub → chỉ quản trị toàn hub. */
@@ -66,10 +66,10 @@ export async function requireProjectIdApi(projectId: string | null, level: Level
   const a = await requireAdminApi();
   if (!a.ok) return a;
   if (projectId === null) {
-    return a.admin.superAdmin ? ({ ok: true, admin: a.admin, role: "super" } as const) : ({ ok: false, response: fail(404, notFound) } as Denied);
+    return a.admin.superAdmin ? ({ ok: true, admin: a.admin, viaToken: a.viaToken, role: "super" } as const) : ({ ok: false, response: fail(404, notFound) } as Denied);
   }
   const role = await roleOn(a.admin, projectId);
   if (!role) return { ok: false, response: fail(404, notFound) } as Denied;
   if (!allows(role, level)) return { ok: false, response: fail(403, "Vai trò của bạn ở dự án này chưa được làm việc này") } as Denied;
-  return { ok: true, admin: a.admin, role } as const;
+  return { ok: true, admin: a.admin, viaToken: a.viaToken, role } as const;
 }
