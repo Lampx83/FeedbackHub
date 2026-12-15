@@ -2,6 +2,7 @@ import type { Feedback, Project } from "@prisma/client";
 import { authenticateMachine, type MachineAuth } from "./auth-machine";
 import { blockedUntilApproved } from "./approval";
 import { fail } from "./http";
+import { AI_AUTHOR } from "./status";
 import { prisma } from "./prisma";
 
 type Ok = Extract<MachineAuth, { ok: true }>;
@@ -38,4 +39,4 @@ export async function machineFeedback(
 }
 
 export const actorOf = (a: Ok) => (a.scope === "worker" ? ("ai" as const) : ("ai_manual" as const));
-export const authorOf = (a: Ok) => (a.scope === "worker" ? "Trợ lý AI" : "Claude (làm tay)");
+export const authorOf = (_a: Ok) => AI_AUTHOR;

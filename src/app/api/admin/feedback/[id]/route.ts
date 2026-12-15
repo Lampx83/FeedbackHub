@@ -5,7 +5,7 @@ import { addMessage, transition } from "@/lib/feedback";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { BUSY_MESSAGE, isBeingWorked } from "@/lib/trash";
-import { HUMAN_SETTABLE, KINDS, PRIORITIES } from "@/lib/status";
+import { AI_AUTHOR, HUMAN_SETTABLE, KINDS, PRIORITIES } from "@/lib/status";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -89,10 +89,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     await transition(project, feedback, to, {
       actor: "human",
       fields: message ? { adminNote: message } : {},
-      ...(message ? { message: { role: "admin", authorName: a.admin.name, body: message } } : {}),
+      ...(message ? { message: { role: "admin", authorName: a.viaToken ? AI_AUTHOR : a.admin.name, body: message } } : {}),
     });
   } else if (message) {
-    await addMessage(project, feedback, { role: "admin", authorName: a.admin.name, body: message });
+    await addMessage(project, feedback, { role: "admin", authorName: a.viaToken ? AI_AUTHOR : a.admin.name, body: message });
   }
   return json({ ok: true });
 }

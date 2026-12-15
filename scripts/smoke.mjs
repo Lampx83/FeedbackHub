@@ -704,6 +704,14 @@ try {
   const tl = await call("GET", "/api/admin/me/tokens", { cookie });
   ok(tl.status === 200 && tl.data.tokens.some((t) => t.label === "smoke-token") && !JSON.stringify(tl.data).includes(AT), "danh sách token không lộ giá trị");
   ok((await call("GET", "/api/admin/projects", { headers: { Authorization: "Bearer fhk_a_khong-co-that-khong-co-that" } })).status === 401, "token sai bị từ chối");
+  // Tin của AI luôn hiện "AI Agent" (không mượn tên chủ tài khoản); tin của người qua phiên đăng nhập giữ tên người.
+  ok((await call("PATCH", `/api/admin/feedback/${rid}`, { headers: { Authorization: `Bearer ${AT}` }, body: { message: "Tôi đã xem (smoke token)" } })).status === 200, "trả lời bằng token cá nhân");
+  const msgsOf = async (fid) => (await call("GET", `/api/admin/feedback/${fid}`, { cookie })).data.feedback.messages;
+  const rmsgs = await msgsOf(rid);
+  ok(rmsgs.find((m) => m.body === "Tôi đã xem (smoke token)")?.authorName === "AI Agent", "tin gửi bằng token cá nhân hiện tên «AI Agent»");
+  const human = rmsgs.find((m) => m.body === "Đã ghi nhận (smoke)");
+  ok(human && human.authorName && human.authorName !== "AI Agent", "tin gửi qua phiên đăng nhập giữ tên người");
+  ok((await msgsOf(id)).find((m) => m.body === "Đang tìm câu 12")?.authorName === "AI Agent", "tin của worker hiện tên «AI Agent»");
   const vt = await call("POST", "/api/admin/me/tokens", { cookie: V.cookie, body: { label: "smoke-viewer-token", days: 1 } });
   const VT = vt.data.token;
   ok((await call("GET", `/api/admin/projects/${slug}`, { headers: { Authorization: `Bearer ${VT}` } })).status === 200 && (await call("PATCH", `/api/admin/projects/${slug}`, { headers: { Authorization: `Bearer ${VT}` }, body: { name: "Doi ten bang token" } })).status === 403, "token của người chỉ xem vẫn chỉ xem được (quyền theo chủ tài khoản)");

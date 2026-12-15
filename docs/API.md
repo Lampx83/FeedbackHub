@@ -173,7 +173,7 @@ Nhận việc **nguyên tử**. `200` nếu nhận được (hoặc `{ "resumed"
 
 ### `POST /machine/feedback/{id}/messages`
 ```json
-{ "role": "ai", "kind": "progress", "authorName": "Trợ lý AI", "body": "Đang tìm câu 12" }
+{ "role": "ai", "kind": "progress", "authorName": "AI Agent", "body": "Đang tìm câu 12" }
 ```
 `role`: `ai`\|`admin`\|`user`\|`system` (mặc định `ai`). `kind`: `chat`\|`progress`\|`system` (mặc định `chat`). Tin `chat` của `ai`/`admin` bắn webhook `feedback.reply`.
 
@@ -222,7 +222,7 @@ Dự án không được gán trả **404** (như không tồn tại). Danh sác
 |---|---|
 | `POST /api/admin/login` · `POST /api/admin/google` · `POST /api/admin/logout` · `GET /api/admin/me` | Phiên (`me` kèm `superAdmin`). `google { credential }`: ID token từ Google Identity Services, khớp email với tài khoản đã có (không tự tạo); `404` khi chưa đặt `HUB_GOOGLE_CLIENT_ID`, `401` khi token sai/tài khoản chưa có |
 | `POST /api/admin/me/password` `{ current, next }` | Tự đổi mật khẩu (≥ 10 ký tự, phải đúng mật khẩu hiện tại, 5 lần/10 phút). Mọi phiên khác bị đăng xuất, phiên này được cấp lại |
-| `GET/POST /api/admin/me/tokens` · `DELETE /api/admin/me/tokens/{id}` | **Token cá nhân** (`fhk_a_…`) cho CLI/script/Claude Code, thay mật khẩu. `POST { label, days?=90 (1–365) }` trả token **một lần**; `GET` chỉ liệt kê token còn hiệu lực (không lộ giá trị). Dùng: `Authorization: Bearer fhk_a_…` ở mọi route quản trị — **đúng quyền của chủ tài khoản** (viewer vẫn chỉ xem). Cấp/thu hồi/đổi mật khẩu **chỉ qua cookie đăng nhập**, token không làm được. Đổi/đặt lại mật khẩu hoặc khoá tài khoản thu hồi mọi token của người đó |
+| `GET/POST /api/admin/me/tokens` · `DELETE /api/admin/me/tokens/{id}` | **Token cá nhân** (`fhk_a_…`) cho CLI/script/Claude Code, thay mật khẩu. `POST { label, days?=90 (1–365) }` trả token **một lần**; `GET` chỉ liệt kê token còn hiệu lực (không lộ giá trị). Dùng: `Authorization: Bearer fhk_a_…` ở mọi route quản trị — **đúng quyền của chủ tài khoản** (viewer vẫn chỉ xem). Tin trả lời gửi bằng token (thường là Claude/AI làm tay) hiện tên **`AI Agent`**, không mượn tên chủ tài khoản; trả lời bằng phiên đăng nhập vẫn hiện tên người. Cấp/thu hồi/đổi mật khẩu **chỉ qua cookie đăng nhập**, token không làm được. Đổi/đặt lại mật khẩu hoặc khoá tài khoản thu hồi mọi token của người đó |
 | `GET/POST /api/admin/users` | Chỉ quản trị toàn hub. Liệt kê / tạo tài khoản `{ email, name, password, superAdmin?=false, memberships?: [{ slug, role: "manager"\|"viewer" }] }` |
 | `PATCH/DELETE /api/admin/users/{id}` | Chỉ quản trị toàn hub. `PATCH` nhận `name`, `superAdmin`, `disabled`, `password` (đặt lại, đăng xuất người đó), `memberships` (thay toàn bộ). Không tự khoá/hạ quyền/xoá mình; hub luôn còn ≥ 1 quản trị toàn hub hoạt động |
 | `GET/POST /api/admin/projects` | Liệt kê (theo phạm vi) / tạo dự án (chỉ quản trị toàn hub; trả `signingSecret` một lần) |

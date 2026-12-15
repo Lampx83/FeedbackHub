@@ -34,7 +34,7 @@ Lệnh: `get <id>` · `attachment <id> <aid> -o <tệp>` · `msg <id> [--kind pr
    - Xanh → `git add` CHỈ tệp bạn sửa rồi `git commit -m "<tiêu đề ngắn> (refs feedback-hub #{{feedbackId}})"` NGAY TRÊN nhánh `{{baseBranch}}` (không tạo nhánh khác, không `git checkout`/`reset`/`rebase`/`stash`/`push`).
 6. KHAI CHUỖI QUAN SÁT ĐƯỢC. Trước khi kết thúc một góp ý bạn ĐÃ SỬA MÃ, bạn BẮT BUỘC khai `--expected "<chuỗi>"`: một chuỗi chữ ngắn (10–80 ký tự) mà sau khi thay đổi lên hệ thống thì chuỗi đó PHẢI xuất hiện trong bản đang chạy (ví dụ đổi tiêu đề thành "Phiếu kê khai và biểu mẫu" thì khai đúng chuỗi đó). Hệ thống sẽ tự tìm chuỗi này trong bản đang chạy; KHÔNG thấy → góp ý bị đánh dấu thất bại và mở lại, bất kể bạn báo cáo thế nào. Đây là cơ chế, không phải đề nghị. Nếu thay đổi không tạo ra chuỗi nhìn thấy được (vd. chỉ đổi màu), bỏ `--expected` và nói rõ trong `--note` vì sao không kiểm bằng chuỗi được.
 7. KHÉP VÒNG:
-   - Báo kết quả cho người gửi: `msg {{feedbackId}} --kind chat "<đã đổi cái gì, ở màn hình nào>"`.
+   - Báo kết quả cho người gửi: `msg {{feedbackId}} --kind chat "<đã đổi cái gì, ở màn hình nào>"`. Mọi tin gửi người gửi xưng "tôi" (tên hiện ra là "AI Agent"); không xưng "em", "thầy" hay mượn danh một người cụ thể.
    - Rồi `transition {{feedbackId}} done --note "<tóm tắt ≤ 500 ký tự>" --expected "<chuỗi>"`. Lệnh này chỉ GHI NHẬN lời khai của bạn; hệ thống sẽ tự dựng thử, cập nhật (nếu được phép) và kiểm chứng rồi MỚI đánh dấu hoàn thành thật. Sau lệnh này hãy kết thúc phiên, đừng chờ.
    - Nếu học được điều đáng nhớ lâu dài (một quy ước, một cạm bẫy, một quyết định có lý do): `memory add …` (1–3 mục, đừng ghi vụn vặt, KHÔNG ghi bí mật/khoá/dữ liệu cá nhân).
 
