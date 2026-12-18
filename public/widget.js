@@ -1169,12 +1169,13 @@
           });
         })
         .then(function (blob) {
-          if (seq !== shotSeq) return;
           if (!blob || !blob.size || blob.size > MAX_BYTES) throw new Error("ảnh rỗng hoặc quá lớn");
-          S.shot = new File([blob], "trang-chup.png", { type: "image/png" });
+          var f = new File([blob], "trang-chup.png", { type: "image/png" });
+          if (seq === shotSeq) S.shot = f;
+          return f;
         })
-        .catch(function (e) { if (seq === shotSeq) { S.shotFail = true; log("Chụp trang lỗi:", e); } })
-        .then(function () { if (seq === shotSeq) { S.shotBusy = false; paintShot(); } });
+        .catch(function (e) { if (seq === shotSeq) { S.shotFail = true; log("Chụp trang lỗi:", e); } return null; })
+        .then(function (f) { if (seq === shotSeq) { S.shotBusy = false; paintShot(); } return f; });
       return S.shotP;
     }
     disposers.push(function () { if (shotUrl) URL.revokeObjectURL(shotUrl); });
@@ -1236,6 +1237,7 @@
       if (F.criteria) F.criteria.value = "";
       if (F.plan) F.plan.checked = false;
       S.files = [];
+      shotSeq++; S.shotP = null; S.shotBusy = false;
       S.shot = null; S.shotFail = false;
       if (F.shot) { F.shot.checked = shotMode === "default"; paintShot(); }
       S.target = null;
@@ -1293,28 +1295,38 @@
         }
         if (!r.ok) { setMsg(errText(r)); return; }
         var id = r.data && r.data.feedback && r.data.feedback.id;
+        // Hub đã nhận: xoá form NGAY (đừng bắt người dùng nhìn nội dung cũ trong lúc chờ chụp trang/tải tệp).
+        // Giữ lại tệp và ảnh chụp (kể cả ảnh còn đang chụp) để tải nền.
         var files = S.files.slice();
+        var shotNow = wantShot ? S.shot : null;
+        var shotPending = wantShot && !shotNow ? S.shotP : null;
+        resetForm();
         var failed = [];
-        // Chờ ảnh chụp trang (nếu còn đang chụp) rồi tải lần lượt, không song song: đỡ dồn nhiều ảnh lớn cùng lúc và biết chính xác tệp nào hỏng.
-        var chain = (wantShot && S.shotP ? S.shotP : Promise.resolve()).then(function () {
-          if (wantShot && S.shot) files.push(S.shot);
+        var uploaded = 0;
+        setMsg(executeMode ? t("sent_ai") : t("sent"));
+        if (!anon && id) {
+          S.openId = id;
+          loadList().then(function () { revealCard(id); });
+        }
+        // Chờ ảnh chụp trang (nếu còn đang chụp, tối đa 20 giây để trang nặng không treo mãi) rồi tải lần lượt, không song song:
+        // đỡ dồn nhiều ảnh lớn cùng lúc và biết chính xác tệp nào hỏng.
+        var waitShot = shotPending
+          ? Promise.race([shotPending, new Promise(function (res) { setTimeout(function () { res(null); }, 20000); })])
+          : Promise.resolve(shotNow);
+        return waitShot.then(function (shotFile) {
+          if (wantShot && shotFile) files.push(shotFile);
           return files.reduce(function (p, f, i) {
             return p.then(function () {
               if (!id) return;
               setMsg(t("uploading", { i: i + 1, n: files.length }));
               var fd = new FormData();
               fd.append("file", f);
-              return api("POST", "/feedback/" + encodeURIComponent(id) + "/attachments", { form: fd }).then(function (u) { if (!u.ok) failed.push(f.name); });
+              return api("POST", "/feedback/" + encodeURIComponent(id) + "/attachments", { form: fd }).then(function (u) { if (u.ok) uploaded++; else failed.push(f.name); });
             });
           }, Promise.resolve());
-        });
-        return chain.then(function () {
-          resetForm();
-          setMsg(failed.length ? t("sent_fail", { names: failed.join(", ") }) : executeMode ? t("sent_ai") : t("sent"));
-          if (!anon && id) {
-            S.openId = id;
-            return loadList().then(function () { revealCard(id); });
-          }
+        }).then(function () {
+          if (files.length) setMsg(failed.length ? t("sent_fail", { names: failed.join(", ") }) : executeMode ? t("sent_ai") : t("sent"));
+          if (!anon && id && uploaded) return loadList();
         });
       }).then(function () {
         S.busy = false;
