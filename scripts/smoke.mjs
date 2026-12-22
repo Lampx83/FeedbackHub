@@ -264,6 +264,28 @@ try {
   const okEntry = await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features: { textSelection: true, selectionScope: "#lesson-content", selectionRoles: ["INSTRUCTOR"], hidePaths: ["/thi", "/exam-take"] } } });
   const cfgE = (await call("GET", `/api/v1/config?project=${slug}`)).data.features;
   ok(okEntry.status === 200 && cfgE.textSelection === true && cfgE.selectionScope === "#lesson-content" && cfgE.selectionRoles.join() === "INSTRUCTOR" && cfgE.hidePaths.join() === "/thi,/exam-take" && cfgE.screenshot === "default", "bật bôi đen + vùng + trang ẩn → widget nhận được, không mất tính năng khác", JSON.stringify(cfgE));
+  // ── cấu hình widget theo từng dự án: kiểu hiển thị, ô trong biểu mẫu, quy tắc theo trang ──
+  {
+    const set = (body) => call("PATCH", `/api/admin/projects/${slug}`, { cookie, body });
+    const pub = async () => (await call("GET", `/api/v1/config?project=${slug}`)).data;
+    const f0 = cfg0.data.features;
+    ok(f0.typePicker === "select" && f0.titleField === true && f0.bodyField === "optional" && f0.history === "below" && f0.afterSend === "stay" && f0.devices === "all" && f0.pageRules.length === 0 && f0.visibleRoles.length === 0, "mặc định widget giữ nguyên như trước khi có tuỳ chọn", JSON.stringify(f0));
+    ok((await set({ theme: { display: "toan-man-hinh" } })).status === 400, "kiểu hiển thị lạ → 400");
+    ok((await set({ features: { typePicker: "radio" } })).status === 400, "cách chọn loại lạ → 400");
+    ok((await set({ features: { showPaths: ["bai-hoc"] } })).status === 400, "showPaths thiếu “/” → 400");
+    ok((await set({ features: { pageRules: [{ path: "/a", theme: { primary: "#000000" } }] } })).status === 400, "quy tắc trang chỉ ghi đè được khoá cho phép → 400");
+    ok((await set({ features: { pageRules: [{ path: "/a" }, { path: "/a/" }] } })).status === 400, "hai quy tắc trùng đường dẫn → 400");
+    const themeBefore = (await pub()).theme;
+    const rules = [{ path: "/khoa/*/thi", hide: true }, { path: "/bai-hoc", theme: { launcher: "tab" }, features: { textSelection: true, intro: "Góp ý về bài học" } }];
+    const good = await set({ theme: { display: "dialog", size: "lg", launcher: "pill", backdrop: "off", side: "left" }, features: { typePicker: "buttons", titleField: false, bodyField: "required", history: "tab", afterSend: "close", contactFields: "off", intro: "Xin chào", devices: "desktop", visibleRoles: ["STAFF"], showPaths: ["/bai-hoc"], showPath: false, pushPrompt: false, pageRules: rules } });
+    const c = await pub();
+    ok(good.status === 200 && c.theme.display === "dialog" && c.theme.launcher === "pill" && c.theme.side === "left" && c.features.typePicker === "buttons" && c.features.titleField === false && c.features.history === "tab" && c.features.intro === "Xin chào" && c.features.pageRules.length === 2 && c.features.pageRules[0].path === "/khoa/*/thi" && c.features.pageRules[0].hide === true && c.features.pageRules[1].theme.launcher === "tab" && c.features.pageRules[1].features.intro === "Góp ý về bài học", "đặt kiểu hiển thị, biểu mẫu, quy tắc trang → widget nhận đủ", JSON.stringify(c));
+    ok(c.features.hidePaths.length === 2 && c.features.worker === undefined && c.features.followUp === undefined, "không mất cấu hình khác, không lộ cấu hình nội bộ");
+    const frame = await fetch(`${HUB}/widget-preview.html`);
+    const page = await fetch(`${HUB}/login`);
+    ok(frame.status === 200 && frame.headers.get("x-frame-options") === "SAMEORIGIN" && frame.headers.get("content-security-policy") === "frame-ancestors 'self'" && page.headers.get("x-frame-options") === "DENY", "chỉ trang xem trước widget được nhúng khung, và chỉ cùng nguồn");
+    await set({ theme: themeBefore, features: { typePicker: "select", titleField: true, bodyField: "optional", history: "below", afterSend: "stay", contactFields: "optional", intro: "", devices: "all", visibleRoles: [], showPaths: [], showPath: true, pushPrompt: true, pageRules: [] } });
+  }
   const ctxFb = await call("POST", "/api/v1/feedback", { token: staff, body: { title: "Số liệu sai ở bảng điểm", scope: "page", source: "widget", pagePath: "/learn/abc/lessons/9?tab=diem", pageUrl: "https://app.example.com/learn/abc/lessons/9?tab=diem", contentRef: "lesson:9", extra: { pageTitle: "Bài 9", viewport: "390x800", course: "abc" } } });
   const ctxGet = await call("GET", `/api/v1/feedback/${ctxFb.data.feedback?.id}`, { token: staff });
   const cf = ctxGet.data.feedback ?? {};

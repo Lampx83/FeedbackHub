@@ -22,11 +22,20 @@ Chỉ nhận **giá trị trong danh sách cho phép** — không CSS tự do, k
 | `font` | `inherit` (mặc định, theo trang) · `system` · `serif` · `mono` | `inherit` |
 | `colorScheme` | `auto` · `light` · `dark` | `auto` |
 | `position` | `bottom-right` · `bottom-left` · `top-right` · `top-left` | `bottom-right` |
+| `display` | `drawer` (mặc định, ngăn bên cạnh) · `dialog` (hộp thoại giữa màn hình) · `popover` (khung nhỏ cạnh nút) · `sheet` (tấm trượt từ dưới lên) | `popover` |
+| `side` | ngăn nằm bên nào: `auto` (cùng bên với nút) · `left` · `right` | `auto` |
+| `size` | `sm` · `md` · `lg` | `md` |
+| `launcher` | nút mở: `circle` (mặc định) · `pill` (có chữ) · `tab` (thẻ dọc bám mép, luôn ở giữa chiều cao) · `none` | `pill` |
+| `backdrop` | làm mờ trang phía sau: `auto` (có, trừ `popover`) · `on` · `off` (người dùng vẫn thao tác được với trang) | `auto` |
 | `offsetX`, `offsetY` | số nguyên 0–200 (px), mặc định 20 | `24` |
 | `label` | chữ trên nút và tiêu đề ngăn kéo (≤ 24 ký tự) | `Góp ý` |
 | `icon` | `lightbulb` · `chat` · `pencil` · `flag` · `plus` | `lightbulb` |
 | `locale` | `vi` · `en` | `vi` |
 | `strings` | ghi đè từng dòng chữ giao diện (≤ 200 ký tự mỗi dòng) | `{"submit":"Gửi cho đội sản phẩm"}` |
+
+Trên màn hình hẹp (≤ 640 px), `dialog`, `popover` và `sheet` đều thành tấm trượt từ dưới lên; `drawer` chiếm cả màn hình.
+
+Bảng điều khiển có khung **xem trước** chạy đúng `widget.js` với cấu hình đang sửa (`/widget-preview.html`, dữ liệu mẫu, không gửi gì). Các ô trong biểu mẫu và cấu hình riêng theo trang nằm ở tab Tính năng: xem [INTEGRATION.md](INTEGRATION.md#mỗi-trang-một-cấu-hình).
 
 Qua API (`PATCH /api/admin/projects/<slug>`):
 

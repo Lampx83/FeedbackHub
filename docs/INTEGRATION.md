@@ -157,6 +157,7 @@ Hết. Nút 💡 hiện ở góc phải dưới cho người đã đăng nhập;
 | `data-token-url` | — | URL endpoint token (cùng origin, gửi kèm cookie). Phản hồi: `{ "token": "…" }` |
 | `data-hub` | thư mục chứa `widget.js` (gồm cả tiền tố đường dẫn nếu có) | Địa chỉ hub, khi `widget.js` được phục vụ từ nơi khác |
 | `data-position` | theo cấu hình dự án | `bottom-right` · `bottom-left` · `top-right` · `top-left` |
+| `data-display`, `data-side`, `data-size`, `data-launcher`, `data-backdrop` | theo hub | Cách hiển thị, xem [THEMING.md](THEMING.md) |
 | `data-color-scheme` | `auto` | `auto` (theo hệ thống, `html.dark`, `data-theme="dark"`) · `light` · `dark` |
 | `data-label` | (không) | Chữ trên nút; cũng làm tiêu đề ngăn kéo |
 | `data-icon` | `lightbulb` | `lightbulb` · `chat` · `pencil` · `flag` · `plus` |
@@ -184,6 +185,47 @@ Ngoài nút nổi, có hai lối vào mà ứng dụng chủ gần như không p
 Ô **Ai được góp ý khi bôi đen** (`selectionRoles`) giới hạn bong bóng cho một số vai trò — so với claim `role` trong token, không phân biệt hoa/thường; để trống thì ai gửi được góp ý đều thấy. Chỉ ảnh hưởng bong bóng: nút góp ý chung vẫn hiện cho mọi người. Vai trò do ứng dụng quyết định khi ký token (vd. ứng dụng chỉ gửi `ADMIN`/`USER` thì chỉ lọc được theo hai giá trị đó). Đây là cách ẩn giao diện, không phải kiểm soát quyền.
 
 Cùng chỗ đó có **Trang không hiện lối vào nào** (`hidePaths`): mỗi dòng một tiền tố đường dẫn, ví dụ `/thi` — nút nổi, nút trong trang và bong bóng đều ẩn ở `/thi` và `/thi/...` (trang làm bài thi, trang trình chiếu). Widget theo dõi cả khi ứng dụng một trang đổi đường dẫn mà không tải lại.
+
+### Mỗi trang một cấu hình
+
+Mỗi dự án có cấu hình riêng, đặt trên bảng điều khiển, ứng dụng chủ không phải sửa mã. Người dùng thấy thay đổi khi tải lại trang.
+
+- **Bắt đầu nhanh** (tab Tính năng): bốn mẫu dựng sẵn (Đầy đủ, Gửi nhanh, Báo lỗi nội dung, Kiểm thử) hoặc chép cấu hình từ dự án khác. Có hoàn tác. Màu (khi dùng mẫu), nhãn, loại góp ý, đường dẫn và vai trò giữ nguyên.
+- **Cách hiển thị, nút mở, câu chữ, màu** (tab Giao diện): xem [THEMING.md](THEMING.md).
+- **Hộp góp ý có gì, ai thấy, ở đâu** (tab Tính năng), lưu trong `features`:
+
+| Khoá | Giá trị (đầu tiên là mặc định) |
+|---|---|
+| `scopePicker`, `elementPicker`, `voice`, `attachments` | bật · tắt |
+| `successCriteria`, `textSelection` | tắt · bật |
+| `titleField` | `true` · `false`: chỉ còn ô nội dung, tiêu đề lấy từ dòng đầu |
+| `bodyField` | `optional` · `required` · `hidden` (bị bỏ qua khi `titleField` tắt) |
+| `typePicker` | `select` · `buttons` · `hidden` |
+| `defaultType` | mã loại chọn sẵn; rỗng = loại đầu tiên |
+| `screenshot` | `optional` · `default` · `off` |
+| `contactFields` | hỏi tên và email của khách: `optional` · `required` · `off` |
+| `history` | danh sách đã gửi: `below` · `tab` · `off` (người gửi không đọc được trả lời trong trang) |
+| `afterSend` | `stay` · `close` |
+| `intro` | lời dẫn đầu hộp, chữ thuần, ≤ 300 ký tự |
+| `showPath`, `pushPrompt` | bật · tắt |
+| `devices` | `all` · `desktop` · `mobile` (≤ 640 px) |
+| `visibleRoles` | chỉ `role` này thấy lối vào; rỗng = mọi người. Ẩn giao diện, **không phải** phân quyền; muốn chặn thì dùng `submitRoles` |
+| `showPaths`, `hidePaths` | chỉ hiện / không hiện ở các đường dẫn này |
+| `pageRules` | cấu hình riêng cho từng trang bên trong ứng dụng, xem dưới |
+
+Các ràng buộc "bắt buộc" do widget kiểm, API vẫn nhận góp ý thiếu các ô đó.
+
+**Quy tắc theo trang** (`pageRules`, tối đa 20):
+
+```json
+[ { "path": "/khoa-hoc/*/thi", "hide": true },
+  { "path": "/bai-hoc", "theme": { "launcher": "tab", "display": "popover" },
+    "features": { "textSelection": true, "intro": "Góp ý về bài học này" } } ]
+```
+
+`/bai-hoc` gồm cả `/bai-hoc/12`; `*` thay cho đúng một đoạn; `/` chỉ là trang chủ. Đường dẫn cụ thể nhất được dùng, các quy tắc không cộng dồn. `theme` nhận `display`, `size`, `launcher`, `position`, `label`; `features` nhận `scopePicker`, `elementPicker`, `voice`, `attachments`, `screenshot`, `textSelection`, `typePicker`, `defaultType`, `titleField`, `bodyField`, `history`, `intro`. Ứng dụng một trang đổi đường dẫn thì widget tự đổi theo; nếu người dùng đang mở hộp hoặc viết dở, widget chờ họ xong.
+
+Thuộc tính `data-*` và tuỳ chọn của `init()` thắng cấu hình trên hub, kể cả quy tắc theo trang. Muốn điều khiển hết từ hub thì để mã nhúng tối giản (`data-project`, `data-token-url`).
 
 ### API JavaScript
 

@@ -19,6 +19,7 @@ Feedback Hub: hộp góp ý dùng chung (xem [README.md](README.md), chuẩn ở
 
 ```bash
 npx tsc --noEmit && npm run lint
+npm run test:widget      # widget.js trong DOM giả, hub giả
 npm run smoke            # cần hub đang chạy (npm run dev) và DB
 node worker/test.mjs     # worker, hub giả
 node mcp/test.mjs

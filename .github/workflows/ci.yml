@@ -42,6 +42,8 @@ jobs:
         run: npx tsc --noEmit && npm run lint
       - name: Test đơn vị (logic thông báo đẩy, tin tóm tắt, nghiên cứu…)
         run: npm run test:unit
+      - name: Test widget (DOM giả, hub giả) và bộ sinh mã nhúng
+        run: npm run test:widget && npm run test:embed
       - name: Migration + dữ liệu khởi tạo
         run: npx prisma migrate deploy && npm run db:seed
       - name: Build

@@ -2,42 +2,100 @@
 
 import { useState } from "react";
 import { AddButton, ConfirmDialog, Modal } from "../ui/Modal";
-import { Alert, Button, Card, EmptyState, Field, Input, Spinner, Switch, TagsInput, Textarea, Toolbar } from "../ui/primitives";
+import { Alert, Button, Card, EmptyState, Field, Input, Select, Spinner, Switch, TagsInput, Textarea, Toolbar } from "../ui/primitives";
+import type { Features } from "@/lib/project-config";
+import { ChoiceField } from "./ChoiceField";
+import { PageRulesSection } from "./PageRulesSection";
+import { QuickSetup } from "./QuickSetup";
 import { SaveBar, useSaveBar } from "./SaveBar";
 import type { ProjectData, Save } from "./types";
+import { AFTER_SEND_LABEL, BODY_LABEL, CONTACT_LABEL, DEVICE_LABEL, HISTORY_LABEL, SHOT_LABEL, TYPE_PICKER_LABEL } from "./widget-labels";
+import { WidgetPreview } from "./WidgetPreview";
 
 const FLAGS = [
   { key: "scopePicker", label: "Chọn phạm vi", description: "Người gửi chọn góp ý áp dụng cho trang đang xem hay cho toàn hệ thống." },
   { key: "elementPicker", label: "Chỉ vào phần tử", description: "Người gửi bấm chọn đúng chỗ trên trang cần sửa; hub ghi lại vị trí và đoạn chữ đó." },
+  { key: "titleField", label: "Ô tiêu đề", description: "Tắt thì chỉ còn một ô nội dung, hub lấy dòng đầu làm tiêu đề." },
   { key: "voice", label: "Nhập bằng giọng nói", description: "Cho đọc nội dung góp ý thay vì gõ." },
   { key: "attachments", label: "Đính kèm tệp", description: "Cho đính kèm ảnh chụp màn hình hoặc tài liệu vào góp ý." },
+  { key: "successCriteria", label: "Tiêu chí hoàn thành", description: "Cho người gửi mô tả thế nào là xong để kiểm chứng sau khi làm." },
   { key: "planApproval", label: "Duyệt kế hoạch trước khi làm", description: "Worker trình kế hoạch, được duyệt rồi mới sửa mã." },
-  { key: "successCriteria", label: "Tiêu chí hoàn thành", description: "Cho người gửi mô tả thế nào là xong để hub kiểm chứng sau khi làm." },
+  { key: "showPath", label: "Hiện đường dẫn trang", description: "Dòng “Đang ở trang …” dưới tiêu đề hộp góp ý." },
+  { key: "pushPrompt", label: "Mời bật thông báo", description: "Ô mời người gửi bật thông báo trên điện thoại khi có trả lời." },
 ] as const;
-type FlagKey = (typeof FLAGS)[number]["key"];
+const FORM_KEYS = [...FLAGS.map((f) => f.key), "typePicker", "defaultType", "bodyField", "contactFields", "history", "afterSend", "intro", "screenshot"] as const;
+type FormDraft = Pick<Features, (typeof FORM_KEYS)[number]>;
+
+const formOf = (f: Partial<Features>) => Object.fromEntries(FORM_KEYS.map((k) => [k, f[k]])) as FormDraft;
 
 export function FeaturesTab({ project, save }: { project: ProjectData; save: Save }) {
-  const [flags, setFlags] = useState<Record<FlagKey, boolean>>(() => Object.fromEntries(FLAGS.map((f) => [f.key, project.features[f.key]])) as Record<FlagKey, boolean>);
-  const bar = useSaveBar(save);
-  const dirty = FLAGS.some((f) => flags[f.key] !== project.features[f.key]);
+  const [draft, setDraft] = useState<FormDraft>(() => formOf(project.features));
+  // Tăng khi áp dụng mẫu/bản chép để mục có trạng thái riêng nạp lại giá trị vừa lưu.
+  const [rev, setRev] = useState(0);
 
   return (
-    <div className="space-y-6">
-      <Card className="p-5">
-        <h2 className="text-base font-semibold">Tính năng của nút nổi</h2>
-        <p className="mt-1 text-sm text-muted">Bật hoặc tắt từng tính năng người gửi thấy trong nút nổi và ngăn kéo góp ý.</p>
-        <div className="mt-2 divide-y divide-line">
-          {FLAGS.filter((f) => f.key !== "planApproval" || project.mode === "execute").map((f) => (
-            <Switch key={f.key} checked={flags[f.key]} onChange={(v) => setFlags((s) => ({ ...s, [f.key]: v }))} label={f.label} description={f.description} />
-          ))}
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
+      <div className="min-w-0 space-y-6">
+        <QuickSetup project={project} save={save} onApplied={(s) => { setDraft((d) => formOf({ ...d, ...s.features })); setRev((n) => n + 1); }} />
+        <FormSection project={project} save={save} draft={draft} setDraft={setDraft} />
+        <EntryPointsSection key={rev} project={project} save={save} />
+        <PageRulesSection project={project} save={save} />
+        {project.mode === "execute" ? <ApprovalSection project={project} save={save} /> : null}
+        <ModelsSection project={project} save={save} />
+      </div>
+      <div className="min-w-0 max-xl:order-first">
+        <div className="xl:sticky xl:top-4">
+          <WidgetPreview project={project} theme={project.theme} features={draft} />
         </div>
-        <SaveBar dirty={dirty} busy={bar.busy} error={bar.error} saved={bar.saved} onSave={() => void bar.run({ features: flags })} onReset={() => setFlags(Object.fromEntries(FLAGS.map((f) => [f.key, project.features[f.key]])) as Record<FlagKey, boolean>)} />
-      </Card>
-      {project.mode === "execute" ? <ApprovalSection project={project} save={save} /> : null}
-      <EntryPointsSection project={project} save={save} />
-      <ScreenshotSection project={project} save={save} />
-      <ModelsSection project={project} save={save} />
+      </div>
     </div>
+  );
+}
+
+/** Có những ô nào trong hộp góp ý. */
+function FormSection({ project, save, draft, setDraft }: { project: ProjectData; save: Save; draft: FormDraft; setDraft: React.Dispatch<React.SetStateAction<FormDraft>> }) {
+  const bar = useSaveBar(save);
+  const cur = formOf(project.features);
+  const dirty = FORM_KEYS.some((k) => draft[k] !== cur[k]);
+  const set = <K extends keyof FormDraft>(k: K) => (v: FormDraft[K] | undefined) => {
+    if (v !== undefined) setDraft((s) => ({ ...s, [k]: v }));
+  };
+  const types = project.types.filter((t) => t.kind !== "question");
+
+  return (
+    <Card className="p-5">
+      <h2 className="text-base font-semibold">Hộp góp ý có gì</h2>
+      <p className="mt-1 text-sm text-muted">Chỉ bật những ô trang này cần. Khung xem trước đổi theo ngay khi sửa.</p>
+      <div className="mt-2 divide-y divide-line">
+        {FLAGS.filter((f) => f.key !== "planApproval" || project.mode === "execute").map((f) => (
+          <Switch key={f.key} checked={draft[f.key]} onChange={set(f.key)} label={f.label} description={f.description} />
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+        <ChoiceField label="Chọn loại góp ý" labels={TYPE_PICKER_LABEL} value={draft.typePicker} onChange={set("typePicker")} />
+        <Field label="Loại chọn sẵn">
+          <Select value={types.some((t) => t.id === draft.defaultType) ? draft.defaultType : ""} onChange={(e) => set("defaultType")(e.target.value)}>
+            <option value="">Loại đầu tiên</option>
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <ChoiceField label="Ô mô tả" labels={BODY_LABEL} value={draft.titleField ? draft.bodyField : "required"} onChange={set("bodyField")} disabled={!draft.titleField} hint={draft.titleField ? undefined : "Không có ô tiêu đề thì ô này luôn bắt buộc."} />
+        <ChoiceField label="Ảnh chụp trang" labels={SHOT_LABEL} value={draft.screenshot} onChange={set("screenshot")} hint={<>Chỉ quản trị dự án xem được ảnh. Ô mật khẩu luôn bị che; che thêm vùng khác bằng thuộc tính <code className="font-mono">data-feedbackhub-mask</code>.</>} />
+        <ChoiceField label="Danh sách đã gửi" labels={HISTORY_LABEL} value={draft.history} onChange={set("history")} hint={draft.history === "off" ? "Người gửi sẽ không đọc được trả lời ngay trong trang." : undefined} />
+        <ChoiceField label="Sau khi gửi" labels={AFTER_SEND_LABEL} value={draft.afterSend} onChange={set("afterSend")} />
+        {project.anonymousSubmit ? <ChoiceField label="Hỏi tên và email của khách" labels={CONTACT_LABEL} value={draft.contactFields} onChange={set("contactFields")} hint="Chỉ áp dụng cho người chưa đăng nhập." /> : null}
+      </div>
+      <div className="mt-4">
+        <Field label="Lời dẫn ở đầu hộp" hint="Ví dụ nói rõ muốn nhận góp ý về việc gì, ai sẽ trả lời. Để trống thì không hiện.">
+          <Textarea rows={2} maxLength={300} value={draft.intro} onChange={(e) => set("intro")(e.target.value)} />
+        </Field>
+      </div>
+      <SaveBar dirty={dirty} busy={bar.busy} error={bar.error} saved={bar.saved} onSave={() => void bar.run({ features: { ...draft, intro: draft.intro.trim() } }).then((r) => { if (r.ok) set("intro")(draft.intro.trim()); })} onReset={() => setDraft(cur)} />
+    </Card>
   );
 }
 
@@ -83,19 +141,25 @@ function EntryPointsSection({ project, save }: { project: ProjectData; save: Sav
     selectionScope: project.features.selectionScope ?? "",
     selectionRoles: project.features.selectionRoles ?? [],
     hidePaths: (project.features.hidePaths ?? []).join("\n"),
+    showPaths: (project.features.showPaths ?? []).join("\n"),
+    visibleRoles: project.features.visibleRoles ?? [],
+    devices: project.features.devices ?? "all",
   });
   const [v, setV] = useState(init);
   const bar = useSaveBar(save);
   const cur = init();
-  const dirty = v.textSelection !== cur.textSelection || v.selectionScope.trim() !== cur.selectionScope || v.selectionRoles.join("\n") !== cur.selectionRoles.join("\n") || linesOf(v.hidePaths).join("\n") !== cur.hidePaths;
-  const badPath = linesOf(v.hidePaths).find((p) => !p.startsWith("/") || /\s/.test(p));
+  const dirty = v.textSelection !== cur.textSelection || v.selectionScope.trim() !== cur.selectionScope || v.selectionRoles.join("\n") !== cur.selectionRoles.join("\n") || linesOf(v.hidePaths).join("\n") !== cur.hidePaths || linesOf(v.showPaths).join("\n") !== cur.showPaths || v.visibleRoles.join("\n") !== cur.visibleRoles.join("\n") || v.devices !== cur.devices;
+  const bad = (s: string) => linesOf(s).find((p) => !p.startsWith("/") || /\s/.test(p));
+  const badHide = bad(v.hidePaths);
+  const badShow = bad(v.showPaths);
+  const pathError = (p: string | undefined) => (p ? `“${p}” phải bắt đầu bằng “/” và không có khoảng trắng` : null);
   const code = (s: string) => <code className="font-mono text-[13px]">{s}</code>;
 
   return (
     <Card className="p-5">
-      <h2 className="text-base font-semibold">Lối vào hộp góp ý</h2>
+      <h2 className="text-base font-semibold">Ai thấy, ở đâu</h2>
       <p className="mt-1 text-sm leading-relaxed text-muted">
-        Ngoài nút nổi, người dùng còn mở được hộp góp ý từ một nút đặt sẵn trong trang (ví dụ cạnh chuông thông báo ở header): ứng dụng chỉ cần thêm {code("<span data-feedbackhub-launcher hidden></span>")} vào đúng chỗ, widget tự vẽ nút cùng màu chữ của chỗ đó và chỉ hiện khi người dùng gửi được góp ý. Muốn có chữ cạnh biểu tượng thì đặt giá trị {code('"label"')}. Tắt nút nổi bằng {code('data-fab="false"')}.
+        Ngoài nút nổi, người dùng còn mở được hộp góp ý từ một nút đặt sẵn trong trang (ví dụ cạnh chuông thông báo ở header): ứng dụng chỉ cần thêm {code("<span data-feedbackhub-launcher hidden></span>")} vào đúng chỗ, widget tự vẽ nút cùng màu chữ của chỗ đó và chỉ hiện khi người dùng gửi được góp ý. Muốn có chữ cạnh biểu tượng thì đặt giá trị {code('"label"')}. Tắt nút nổi ở tab Giao diện, mục “Nút mở”.
       </p>
       <div className="mt-2 divide-y divide-line">
         <Switch
@@ -106,16 +170,23 @@ function EntryPointsSection({ project, save }: { project: ProjectData; save: Sav
         />
       </div>
       <div className="mt-4 space-y-4">
+        <ChoiceField label="Thiết bị" labels={DEVICE_LABEL} value={v.devices} onChange={(d) => setV((s) => ({ ...s, devices: d ?? "all" }))} />
+        <Field label="Ai thấy góp ý (vai trò, tuỳ chọn)" hint={<>Giá trị {code("role")} trong token của người dùng. Để trống = mọi người gửi được góp ý. Đây là cách ẩn giao diện; muốn chặn hẳn thì đặt “Vai trò được gửi góp ý” ở tab Chung.</>}>
+          <TagsInput value={v.visibleRoles} onChange={(r) => setV((s) => ({ ...s, visibleRoles: r }))} placeholder="vd. INSTRUCTOR  (Enter để thêm)" />
+        </Field>
         <Field label="Chỉ hiện bong bóng trong vùng (bộ chọn CSS, tuỳ chọn)" hint={<>Ví dụ {code("#lesson-content, article")}. Để trống = cả trang. Ô nhập liệu không bao giờ hiện bong bóng.</>}>
           <Input value={v.selectionScope} disabled={!v.textSelection} maxLength={200} placeholder="#lesson-content" onChange={(e) => setV((s) => ({ ...s, selectionScope: e.target.value }))} />
         </Field>
-        <Field label="Ai được góp ý khi bôi đen (vai trò, tuỳ chọn)" hint={<>Giá trị {code("role")} trong token của người dùng, ví dụ {code("INSTRUCTOR")}. Để trống = mọi người gửi được góp ý đều thấy bong bóng. Nút góp ý chung (nút nổi, nút trên header) luôn hiện cho mọi người, không phụ thuộc ô này.</>}>
+        <Field label="Ai được góp ý khi bôi đen (vai trò, tuỳ chọn)" hint={<>Giá trị {code("role")} trong token của người dùng, ví dụ {code("INSTRUCTOR")}. Để trống = mọi người gửi được góp ý đều thấy bong bóng. Nút góp ý chung không phụ thuộc ô này.</>}>
           <TagsInput value={v.selectionRoles} onChange={(r) => setV((s) => ({ ...s, selectionRoles: r }))} placeholder="vd. INSTRUCTOR  (Enter để thêm)" />
+        </Field>
+        <Field label="Chỉ hiện ở các trang" hint={<>Mỗi dòng một đường dẫn, gồm cả trang con; {code("*")} thay cho một đoạn, ví dụ {code("/khoa-hoc/*/bai-tap")}. Để trống = mọi trang.</>} error={pathError(badShow)}>
+          <Textarea rows={2} value={v.showPaths} placeholder="/bai-hoc" className="font-mono text-[13px]" onChange={(e) => setV((s) => ({ ...s, showPaths: e.target.value }))} />
         </Field>
         <Field
           label="Trang không hiện lối vào nào"
           hint={<>Mỗi dòng một tiền tố đường dẫn, ví dụ {code("/thi")} ẩn cả {code("/thi/abc")}. Áp dụng cho nút nổi, nút đặt trong trang và bong bóng bôi đen — dùng cho trang làm bài thi, trang trình chiếu.</>}
-          error={badPath ? `“${badPath}” phải bắt đầu bằng “/” và không có khoảng trắng` : null}
+          error={pathError(badHide)}
         >
           <Textarea rows={4} value={v.hidePaths} placeholder={"/thi\n/exam-take"} className="font-mono text-[13px]" onChange={(e) => setV((s) => ({ ...s, hidePaths: e.target.value }))} />
         </Field>
@@ -126,42 +197,11 @@ function EntryPointsSection({ project, save }: { project: ProjectData; save: Sav
         error={bar.error}
         saved={bar.saved}
         onSave={() => {
-          if (badPath) return;
-          void bar.run({ features: { textSelection: v.textSelection, selectionScope: v.selectionScope.trim(), selectionRoles: v.selectionRoles, hidePaths: linesOf(v.hidePaths) } });
+          if (badHide || badShow) return;
+          void bar.run({ features: { textSelection: v.textSelection, selectionScope: v.selectionScope.trim(), selectionRoles: v.selectionRoles, hidePaths: linesOf(v.hidePaths), showPaths: linesOf(v.showPaths), visibleRoles: v.visibleRoles, devices: v.devices } });
         }}
         onReset={() => setV(init())}
       />
-    </Card>
-  );
-}
-
-const SHOT_OPTIONS = [
-  { value: "default", label: "Bật sẵn", description: "Ô “đính kèm ảnh chụp trang” được chọn sẵn; người gửi bỏ chọn được. Hợp với góp ý về nội dung và dữ liệu — người xử lý thấy đúng cái người gửi thấy." },
-  { value: "optional", label: "Cho chọn", description: "Có ô đính kèm ảnh chụp trang nhưng mặc định không chọn." },
-  { value: "off", label: "Tắt", description: "Không chụp trang. Vẫn lưu đường dẫn, tiêu đề trang và ngữ cảnh do ứng dụng gửi." },
-] as const;
-
-function ScreenshotSection({ project, save }: { project: ProjectData; save: Save }) {
-  const [mode, setMode] = useState<(typeof SHOT_OPTIONS)[number]["value"]>(project.features.screenshot ?? "optional");
-  const bar = useSaveBar(save);
-  return (
-    <Card className="p-5">
-      <h2 className="text-base font-semibold">Ảnh chụp trang kèm góp ý</h2>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        Khi gửi, widget chụp lại trang người dùng đang xem và đính kèm vào góp ý (tệp <code className="font-mono text-[13px]">trang-chup.png</code>). Ảnh chỉ người quản trị dự án xem được; ô mật khẩu luôn bị che, và ứng dụng có thể che thêm vùng nhạy cảm bằng thuộc tính <code className="font-mono text-[13px]">data-feedbackhub-mask</code>.
-      </p>
-      <div className="mt-3 space-y-2">
-        {SHOT_OPTIONS.map((o) => (
-          <label key={o.value} className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-brand">
-            <input type="radio" name="shot" className="mt-1" checked={mode === o.value} onChange={() => setMode(o.value)} />
-            <span>
-              <span className="block text-sm font-medium">{o.label}</span>
-              <span className="block text-sm text-muted">{o.description}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <SaveBar dirty={mode !== (project.features.screenshot ?? "optional")} busy={bar.busy} error={bar.error} saved={bar.saved} onSave={() => void bar.run({ features: { screenshot: mode } })} onReset={() => setMode(project.features.screenshot ?? "optional")} />
     </Card>
   );
 }

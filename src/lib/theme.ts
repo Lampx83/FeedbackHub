@@ -14,6 +14,14 @@ export const FONTS = ["inherit", "system", "serif", "mono"] as const;
 export const POSITIONS = ["bottom-right", "bottom-left", "top-right", "top-left"] as const;
 export const ICONS = ["lightbulb", "chat", "pencil", "flag", "plus"] as const;
 
+/** Cách mở hộp góp ý: ngăn bên cạnh, hộp thoại giữa màn hình, khung nhỏ cạnh nút, tấm trượt từ dưới lên. */
+export const DISPLAYS = ["drawer", "dialog", "popover", "sheet"] as const;
+export const SIDES = ["auto", "left", "right"] as const;
+export const SIZES = ["sm", "md", "lg"] as const;
+/** Nút mở: tròn chỉ biểu tượng, viên thuốc có chữ, thẻ dọc bám mép màn hình, hoặc không vẽ nút. */
+export const LAUNCHERS = ["circle", "pill", "tab", "none"] as const;
+export const BACKDROPS = ["auto", "on", "off"] as const;
+
 export const themeSchema = z
   .object({
     primary: color,
@@ -26,6 +34,13 @@ export const themeSchema = z
     font: z.enum(FONTS),
     colorScheme: z.enum(["auto", "light", "dark"]),
     position: z.enum(POSITIONS),
+    display: z.enum(DISPLAYS),
+    /** Ngăn nằm bên nào; auto = cùng bên với nút. */
+    side: z.enum(SIDES),
+    size: z.enum(SIZES),
+    launcher: z.enum(LAUNCHERS),
+    /** Làm mờ trang phía sau; auto = có, trừ khung nhỏ cạnh nút. Tắt thì người dùng vẫn thao tác được với trang. */
+    backdrop: z.enum(BACKDROPS),
     offsetX: z.number().int().min(0).max(200),
     offsetY: z.number().int().min(0).max(200),
     label: z.string().max(24),
