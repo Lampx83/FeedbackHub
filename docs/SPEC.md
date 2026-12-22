@@ -234,6 +234,8 @@ Header: `X-Hub-Event: feedback.reply` và `X-Hub-Signature: sha256=<hex>`, với
 
 Cấu hình một lần trên hub (`Project.theme`) hoặc ghi đè tại chỗ. **Chỉ nhận giá trị trong danh sách cho phép** — không CSS tự do, không HTML — để một cấu hình sai hay bị chiếm không chèn được mã vào trang của ứng dụng chủ. Chi tiết: [THEMING.md](THEMING.md).
 
+Mỗi dự án chọn riêng kiểu hiển thị, các ô trong biểu mẫu, ai thấy và ở trang nào (`features`), kể cả ghi đè theo từng đường dẫn (`features.pageRules`). Mặc định của khoá mới phải giữ nguyên cách widget đang chạy. Lọc theo vai trò, thiết bị, đường dẫn chỉ là ẩn giao diện; quyền gửi vẫn kiểm ở API. Xem [INTEGRATION.md](INTEGRATION.md#mỗi-trang-một-cấu-hình).
+
 ## 8. Giới hạn và mặc định
 
 | Mục | Giá trị |

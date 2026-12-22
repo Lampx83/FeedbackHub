@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { Alert, Card, Field, Input, Select } from "../ui/primitives";
 import { SaveBar, useSaveBar } from "./SaveBar";
-import { FONTS, ICONS, POSITIONS, parseTheme, type Theme } from "@/lib/theme";
+import { FONTS, ICONS, parseTheme, type Theme } from "@/lib/theme";
+import { ChoiceField } from "./ChoiceField";
 import type { ProjectData, Save } from "./types";
+import { BACKDROP_LABEL, DISPLAY_LABEL, LAUNCHER_LABEL, POSITION_LABEL, SIDE_LABEL, SIZE_LABEL } from "./widget-labels";
+import { WidgetPreview } from "./WidgetPreview";
 
 type ColorKey = "primary" | "primaryText" | "bg" | "fg" | "border";
 
-// Giá trị dùng CHỈ cho khung xem trước khi chưa đặt; nút nổi thật có mặc định riêng.
-const LIGHT = { primary: "#2a55e0", primaryText: "#ffffff", bg: "#ffffff", fg: "#14171c", border: "#dde1e8" } as const;
-const DARK = { primary: "#2a55e0", primaryText: "#ffffff", bg: "#171a20", fg: "#e9ecf1", border: "#2d333d" } as const;
+// Gợi ý trong ô trống; widget có mặc định riêng theo chế độ sáng/tối.
+const LIGHT = { primary: "#1d4ed8", primaryText: "#ffffff", bg: "#ffffff", fg: "#1e293b", border: "#cbd5e1" } as const;
 
 const COLOR_FIELDS: { key: ColorKey; label: string; hint: string }[] = [
   { key: "primary", label: "Màu chính", hint: "Nền nút nổi và nút Gửi." },
@@ -21,16 +23,17 @@ const COLOR_FIELDS: { key: ColorKey; label: string; hint: string }[] = [
 ];
 
 const FONT_LABEL: Record<string, string> = { inherit: "Theo trang của ứng dụng", system: "Phông hệ thống", serif: "Có chân (serif)", mono: "Đơn cách (mono)" };
-const FONT_CSS: Record<string, string> = { inherit: "inherit", system: "system-ui, sans-serif", serif: "Georgia, 'Times New Roman', serif", mono: "ui-monospace, Menlo, Consolas, monospace" };
-const POSITION_LABEL: Record<string, string> = { "bottom-right": "Dưới bên phải", "bottom-left": "Dưới bên trái", "top-right": "Trên bên phải", "top-left": "Trên bên trái" };
 const ICON_LABEL: Record<string, string> = { lightbulb: "Bóng đèn", chat: "Hội thoại", pencil: "Bút", flag: "Cờ", plus: "Dấu cộng" };
-const ICON_PATH: Record<string, string> = {
-  lightbulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
-  chat: "M4 5h16v11H8l-4 4V5z",
-  pencil: "M4 20h4L19 9l-4-4L4 16v4z",
-  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
-  plus: "M12 5v14M5 12h14",
-};
+/** Câu chữ hay cần đổi. Một ô có thể ghi vào vài khoá của widget. */
+const TEXTS: { keys: string[]; label: string; placeholder: string; mode?: "collect" | "execute" }[] = [
+  { keys: ["title"], label: "Tiêu đề hộp góp ý", placeholder: "Theo nhãn trên nút" },
+  { keys: ["title_ph_page"], label: "Gợi ý trong ô đầu tiên", placeholder: "Cần sửa gì ở trang này?" },
+  { keys: ["body_ph", "body_ph_plain"], label: "Gợi ý trong ô mô tả", placeholder: "Mô tả cụ thể: chỗ nào, hiện đang thế nào…" },
+  { keys: ["submit"], label: "Chữ trên nút gửi", placeholder: "Gửi góp ý", mode: "collect" },
+  { keys: ["submit_ai"], label: "Chữ trên nút gửi", placeholder: "Gửi tới AI", mode: "execute" },
+  { keys: ["sent"], label: "Lời cảm ơn sau khi gửi", placeholder: "Đã gửi. Cảm ơn bạn đã góp ý!", mode: "collect" },
+  { keys: ["sent_ai"], label: "Lời báo sau khi gửi", placeholder: "Đã gửi — AI sẽ nhận trong khoảng 1 phút.", mode: "execute" },
+];
 
 const hex6 = (v: string) => (/^#[0-9a-f]{6}$/i.test(v) ? v : /^#[0-9a-f]{3}$/i.test(v) ? "#" + v.slice(1).split("").map((c) => c + c).join("") : "#000000");
 
@@ -57,6 +60,19 @@ export function ThemeTab({ project, save, warnings }: { project: ProjectData; sa
     });
   }
 
+  function setText(keys: string[], value: string) {
+    setDraft((d) => {
+      const strings = { ...d.strings };
+      for (const k of keys) {
+        if (value) strings[k] = value;
+        else delete strings[k];
+      }
+      const next = { ...d, strings };
+      if (!Object.keys(strings).length) delete (next as Theme).strings;
+      return next;
+    });
+  }
+
   const errors = (Object.keys(draft) as (keyof Theme)[]).filter((k) => k !== "strings").map((k) => [k, fieldError(k, draft[k])] as const).filter(([, e]) => e);
   const whole = parseTheme(draft);
 
@@ -73,12 +89,57 @@ export function ThemeTab({ project, save, warnings }: { project: ProjectData; sa
         </Alert>
       ) : null}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
         <Card className="p-5">
-          <h2 className="text-base font-semibold">Giao diện nút nổi</h2>
-          <p className="mb-4 mt-1 text-sm text-muted">Trường để trống thì nút nổi dùng mặc định của nó. Chỉ nhận các giá trị an toàn (màu, độ dài, lựa chọn có sẵn), không nhận CSS tự do.</p>
+          <h2 className="text-base font-semibold">Cách hiển thị</h2>
+          <p className="mb-4 mt-1 text-sm text-muted">Hộp góp ý mở ra thế nào và nút mở nằm ở đâu. Trên điện thoại, mọi kiểu trừ ngăn bên cạnh đều thành tấm trượt từ dưới lên. Thuộc tính <code className="font-mono">data-*</code> trong mã nhúng (nếu có) thắng cấu hình ở đây.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ChoiceField label="Kiểu hộp góp ý" labels={DISPLAY_LABEL} value={draft.display ?? "drawer"} onChange={(v) => set("display", v)} />
+            <ChoiceField label="Cỡ hộp" labels={SIZE_LABEL} value={draft.size ?? "md"} onChange={(v) => set("size", v)} />
+            {(draft.display ?? "drawer") === "drawer" ? <ChoiceField label="Ngăn nằm bên" labels={SIDE_LABEL} value={draft.side ?? "auto"} onChange={(v) => set("side", v)} /> : null}
+            <ChoiceField label="Trang phía sau" labels={BACKDROP_LABEL} value={draft.backdrop ?? "auto"} onChange={(v) => set("backdrop", v)} />
+            <ChoiceField label="Nút mở" labels={LAUNCHER_LABEL} value={draft.launcher ?? "circle"} onChange={(v) => set("launcher", v)} hint={draft.launcher === "none" ? "Người dùng chỉ mở được bằng nút đặt sẵn trong trang hoặc khi bôi đen chữ." : draft.launcher === "tab" ? "Thẻ luôn nằm giữa chiều cao màn hình, ở bên trái hoặc phải theo vị trí." : undefined} />
+            <ChoiceField label="Vị trí nút" labels={POSITION_LABEL} value={draft.position ?? "bottom-right"} onChange={(v) => set("position", v)} />
+            <Field label="Biểu tượng">
+              <Select value={draft.icon ?? ""} onChange={(e) => set("icon", e.target.value as Theme["icon"])}>
+                <option value="">Mặc định</option>
+                {ICONS.map((i) => (
+                  <option key={i} value={i}>
+                    {ICON_LABEL[i]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Cách mép ngang (px)" error={fieldError("offsetX", draft.offsetX)} hint="0 đến 200.">
+              <Input type="number" min={0} max={200} step={1} value={draft.offsetX ?? ""} onChange={(e) => set("offsetX", e.target.value === "" ? undefined : Number(e.target.value))} placeholder="20" />
+            </Field>
+            <Field label="Cách mép dọc (px)" error={fieldError("offsetY", draft.offsetY)} hint="0 đến 200.">
+              <Input type="number" min={0} max={200} step={1} value={draft.offsetY ?? ""} onChange={(e) => set("offsetY", e.target.value === "" ? undefined : Number(e.target.value))} placeholder="20" />
+            </Field>
+            <Field label="Nhãn" error={fieldError("label", draft.label)} hint="Chữ trên nút và tiêu đề hộp. Tối đa 24 ký tự.">
+              <Input value={draft.label ?? ""} onChange={(e) => set("label", e.target.value)} maxLength={24} placeholder="Góp ý" />
+            </Field>
+            <Field label="Ngôn ngữ">
+              <Select value={draft.locale ?? ""} onChange={(e) => set("locale", e.target.value as Theme["locale"])}>
+                <option value="">Mặc định</option>
+                <option value="vi">Tiếng Việt</option>
+                <option value="en">Tiếng Anh</option>
+              </Select>
+            </Field>
+          </div>
 
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Màu sắc</h3>
+
+          <h3 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">Câu chữ</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {TEXTS.filter((x) => !x.mode || x.mode === project.mode).map((x) => (
+              <Field key={x.keys[0]} label={x.label}>
+                <Input value={draft.strings?.[x.keys[0]] ?? ""} maxLength={200} placeholder={x.placeholder} onChange={(e) => setText(x.keys, e.target.value)} />
+              </Field>
+            ))}
+          </div>
+
+          <h3 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">Màu sắc</h3>
+          <p className="-mt-1 mb-3 text-[13px] text-muted">Để trống thì dùng mặc định, tự hợp với nền sáng hoặc tối.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {COLOR_FIELDS.map((f) => (
               <ColorField key={f.key} label={f.label} hint={f.hint} value={draft[f.key]} placeholder={LIGHT[f.key]} onChange={(v) => set(f.key, v)} error={fieldError(f.key, draft[f.key])} />
@@ -113,46 +174,6 @@ export function ThemeTab({ project, save, warnings }: { project: ProjectData; sa
             </Field>
           </div>
 
-          <h3 className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wide text-muted">Vị trí và nhãn</h3>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Vị trí nút nổi">
-              <Select value={draft.position ?? ""} onChange={(e) => set("position", e.target.value as Theme["position"])}>
-                <option value="">Mặc định</option>
-                {POSITIONS.map((p) => (
-                  <option key={p} value={p}>
-                    {POSITION_LABEL[p]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Biểu tượng">
-              <Select value={draft.icon ?? ""} onChange={(e) => set("icon", e.target.value as Theme["icon"])}>
-                <option value="">Mặc định</option>
-                {ICONS.map((i) => (
-                  <option key={i} value={i}>
-                    {ICON_LABEL[i]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Cách mép ngang (px)" error={fieldError("offsetX", draft.offsetX)} hint="0 đến 200.">
-              <Input type="number" min={0} max={200} step={1} value={draft.offsetX ?? ""} onChange={(e) => set("offsetX", e.target.value === "" ? undefined : Number(e.target.value))} placeholder="20" />
-            </Field>
-            <Field label="Cách mép dọc (px)" error={fieldError("offsetY", draft.offsetY)} hint="0 đến 200.">
-              <Input type="number" min={0} max={200} step={1} value={draft.offsetY ?? ""} onChange={(e) => set("offsetY", e.target.value === "" ? undefined : Number(e.target.value))} placeholder="20" />
-            </Field>
-            <Field label="Nhãn trên nút" error={fieldError("label", draft.label)} hint="Tối đa 24 ký tự.">
-              <Input value={draft.label ?? ""} onChange={(e) => set("label", e.target.value)} maxLength={24} placeholder="Góp ý" />
-            </Field>
-            <Field label="Ngôn ngữ">
-              <Select value={draft.locale ?? ""} onChange={(e) => set("locale", e.target.value as Theme["locale"])}>
-                <option value="">Mặc định</option>
-                <option value="vi">Tiếng Việt</option>
-                <option value="en">Tiếng Anh</option>
-              </Select>
-            </Field>
-          </div>
-
           <SaveBar
             dirty={dirty}
             busy={bar.busy}
@@ -164,18 +185,10 @@ export function ThemeTab({ project, save, warnings }: { project: ProjectData; sa
           />
         </Card>
 
-        <div className="min-w-0 space-y-4">
-          <h2 className="text-base font-semibold">Xem trước</h2>
-          <p className="-mt-2 text-[13px] leading-snug text-muted">Hình minh hoạ gần đúng bằng CSS thuần, cập nhật ngay khi sửa. Màu bạn đã đặt giữ nguyên ở cả hai chế độ; màu chưa đặt tự đổi theo chế độ.</p>
-          {(["light", "dark"] as const).map((mode) => (
-            <div key={mode}>
-              <div className="mb-1.5 text-sm font-medium">{mode === "light" ? "Nền sáng" : "Nền tối"}</div>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-                <Frame mode={mode} theme={draft} view="button" />
-                <Frame mode={mode} theme={draft} view="drawer" />
-              </div>
-            </div>
-          ))}
+        <div className="min-w-0 max-xl:order-first">
+          <div className="xl:sticky xl:top-4">
+            <WidgetPreview project={project} theme={whole.ok ? draft : project.theme} features={{}} />
+          </div>
         </div>
       </div>
     </div>
@@ -196,87 +209,5 @@ function ColorField({ label, hint, value, placeholder, onChange, error }: { labe
         <Input value={value ?? ""} onChange={(e) => onChange(e.target.value.trim())} placeholder={`${placeholder} (mặc định)`} className="font-mono" spellCheck={false} />
       </div>
     </Field>
-  );
-}
-
-/** Bộ giá trị hiệu lực của một khung: giá trị hợp lệ người dùng đặt, còn lại lấy mặc định theo chế độ. */
-function effective(theme: Theme, mode: "light" | "dark") {
-  const scheme = theme.colorScheme === "light" ? "light" : theme.colorScheme === "dark" ? "dark" : mode;
-  const base = scheme === "dark" ? DARK : LIGHT;
-  const pick = (k: ColorKey) => (theme[k] && !fieldError(k, theme[k]) ? (theme[k] as string) : base[k]);
-  const len = (k: "radius" | "fontSize", d: string) => (theme[k] && !fieldError(k, theme[k]) ? (theme[k] as string) : d);
-  return {
-    primary: pick("primary"),
-    primaryText: pick("primaryText"),
-    bg: pick("bg"),
-    fg: pick("fg"),
-    border: pick("border"),
-    radius: len("radius", "12px"),
-    fontSize: len("fontSize", "14px"),
-    font: FONT_CSS[theme.font ?? "inherit"],
-    position: theme.position ?? "bottom-right",
-    offsetX: Math.min(200, Math.max(0, theme.offsetX ?? 20)),
-    offsetY: Math.min(200, Math.max(0, theme.offsetY ?? 20)),
-    label: theme.label ?? "Góp ý",
-    icon: theme.icon ?? "lightbulb",
-    en: theme.locale === "en",
-  };
-}
-
-function Frame({ mode, theme, view }: { mode: "light" | "dark"; theme: Theme; view: "button" | "drawer" }) {
-  const e = effective(theme, mode);
-  const page = mode === "dark" ? { bg: "#0e1013", bar: "#262b34", text: "#2f3540" } : { bg: "#f4f6f9", bar: "#dfe3ea", text: "#e9ecf1" };
-  const right = e.position.endsWith("right");
-  const bottom = e.position.startsWith("bottom");
-  const scale = 0.4;
-  const btnStyle: React.CSSProperties = {
-    position: "absolute",
-    [right ? "right" : "left"]: Math.round(e.offsetX * scale),
-    [bottom ? "bottom" : "top"]: Math.round(e.offsetY * scale),
-    background: e.primary,
-    color: e.primaryText,
-    borderRadius: e.radius,
-    fontFamily: e.font,
-    fontSize: `min(${e.fontSize}, 15px)`,
-    boxShadow: "0 4px 14px rgba(0,0,0,.25)",
-  };
-  return (
-    <figure className="m-0">
-      <div className="relative h-44 overflow-hidden rounded-lg border border-line" style={{ background: page.bg }} role="img" aria-label={`Xem trước ${view === "button" ? "nút nổi" : "ngăn kéo"} trên nền ${mode === "dark" ? "tối" : "sáng"}`}>
-        {/* Trang của ứng dụng chủ (giả) */}
-        <div className="space-y-2 p-3">
-          <div className="h-2.5 w-2/5 rounded" style={{ background: page.bar }} />
-          <div className="h-2 w-4/5 rounded" style={{ background: page.text }} />
-          <div className="h-2 w-3/5 rounded" style={{ background: page.text }} />
-          <div className="h-2 w-2/3 rounded" style={{ background: page.text }} />
-        </div>
-        {view === "button" ? (
-          <div className="flex items-center gap-1.5 px-3 py-2 font-medium" style={btnStyle}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={ICON_PATH[e.icon]} />
-            </svg>
-            <span>{e.label}</span>
-          </div>
-        ) : (
-          <div
-            className="absolute inset-y-0 flex w-[62%] flex-col"
-            style={{ [right ? "right" : "left"]: 0, background: e.bg, color: e.fg, borderLeft: right ? `1px solid ${e.border}` : undefined, borderRight: right ? undefined : `1px solid ${e.border}`, fontFamily: e.font, fontSize: `min(${e.fontSize}, 13px)` }}
-          >
-            <div className="flex items-center justify-between px-3 py-2 font-semibold" style={{ borderBottom: `1px solid ${e.border}` }}>
-              <span>{e.en ? "Send feedback" : "Gửi góp ý"}</span>
-              <span aria-hidden>×</span>
-            </div>
-            <div className="flex-1 space-y-2 p-3">
-              <div className="h-6 rounded" style={{ border: `1px solid ${e.border}`, borderRadius: `min(${e.radius}, 8px)` }} />
-              <div className="h-11 rounded" style={{ border: `1px solid ${e.border}`, borderRadius: `min(${e.radius}, 8px)` }} />
-              <div className="inline-block px-3 py-1 font-medium" style={{ background: e.primary, color: e.primaryText, borderRadius: `min(${e.radius}, 10px)` }}>
-                {e.en ? "Send" : "Gửi"}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-      <figcaption className="mt-1 text-xs text-muted">{view === "button" ? "Nút nổi" : "Ngăn kéo góp ý"}</figcaption>
-    </figure>
   );
 }

@@ -4,7 +4,8 @@
  *   <script src="https://HUB/widget.js" data-project="slug" data-token-url="/api/feedback-token" defer></script>
  *
  * Thuộc tính data-*: project (bắt buộc), hub, token-url, position, color-scheme, label, icon, locale,
- * offset-x, offset-y, trigger, fab="false", mount.
+ * offset-x, offset-y, trigger, fab="false", mount, display, side, size, launcher, backdrop.
+ * Kiểu hiển thị, ô nào có trong biểu mẫu, ai thấy và cấu hình riêng từng trang đều đặt trên hub (src/lib/widget-config.ts).
  * Lối vào không cần viết mã: đặt <span data-feedbackhub-launcher hidden></span> ở chỗ muốn có nút (vd. thanh header —
  * widget vẽ nút và bỏ `hidden` khi sẵn sàng); bong bóng "Góp ý đoạn này" khi bôi đen chữ và danh sách trang ẩn lối vào
  * bật trên hub (features.textSelection / selectionScope / selectionRoles / hidePaths).
@@ -90,6 +91,14 @@
     sent: "Đã gửi. Cảm ơn bạn đã góp ý!",
     sent_fail: "Đã gửi góp ý, nhưng không tải được: {names}",
     err_title: "Tiêu đề tối thiểu 4 ký tự",
+    err_body: "Hãy mô tả góp ý (tối thiểu 4 ký tự)",
+    err_contact: "Hãy điền tên và email để được liên hệ lại",
+    anon_name_req: "Tên của bạn",
+    anon_email_req: "Email để liên hệ",
+    tab_new: "Góp ý mới",
+    tab_list: "Đã gửi ({n})",
+    tab_wait: "Đã gửi · {n} chờ bạn",
+    tabs_label: "Góp ý mới hoặc đã gửi",
     err_email: "Email chưa đúng dạng",
     err_network: "Lỗi mạng, vui lòng thử lại",
     err_400: "Nội dung chưa hợp lệ: {detail}",
@@ -219,6 +228,14 @@
     sent: "Sent. Thank you for your feedback!",
     sent_fail: "Feedback sent, but these files failed to upload: {names}",
     err_title: "The title needs at least 4 characters",
+    err_body: "Please describe your feedback (at least 4 characters)",
+    err_contact: "Please enter your name and email so we can reach you",
+    anon_name_req: "Your name",
+    anon_email_req: "Contact email",
+    tab_new: "New",
+    tab_list: "Sent ({n})",
+    tab_wait: "Sent · {n} waiting for you",
+    tabs_label: "New or sent feedback",
     err_email: "That email does not look right",
     err_network: "Network error, please try again",
     err_400: "Invalid content: {detail}",
@@ -449,6 +466,37 @@
     return u.length <= 500 ? u : undefined;
   }
 
+  /* Bản sao của matchPath/matchRule trong src/lib/widget-config.ts (kiểm thử so hai bản): /a khớp cả /a/...; "*" là một
+     đoạn; "/" chỉ là trang chủ; đường dẫn cụ thể nhất thắng. */
+  /* <khop-duong-dan> */
+  function normPath(p) { return p.replace(/\/+$/, "") || "/"; }
+  function matchPath(pattern, path) {
+    var pat = normPath(pattern);
+    if (pat === "/") return path === "/";
+    var a = pat.split("/"), b = path.split("/");
+    return a.length <= b.length && a.every(function (seg, i) { return seg === "*" ? b[i] !== "" : seg === b[i]; });
+  }
+  function matchRule(rules, path) {
+    function score(r) {
+      var seg = normPath(r.path).split("/");
+      return seg.length * 100 - seg.filter(function (x) { return x === "*"; }).length;
+    }
+    return rules.filter(function (r) { return matchPath(r.path, path); }).reduce(function (best, r) { return !best || score(r) > score(best) ? r : best; }, null);
+  }
+  /* </khop-duong-dan> */
+  function pageRules(cfg) {
+    var l = cfg.features && cfg.features.pageRules;
+    return (Array.isArray(l) ? l : []).filter(function (r) { return r && typeof r.path === "string" && r.path.charAt(0) === "/"; });
+  }
+  /** Cấu hình hiệu lực ở một trang: cấu hình chung + phần ghi đè của quy tắc khớp. */
+  function applyRule(cfg, rule) {
+    if (!rule) return cfg;
+    return Object.assign({}, cfg, {
+      theme: Object.assign({}, cfg.theme, rule.theme),
+      features: Object.assign({}, cfg.features, rule.features),
+    });
+  }
+
   /* ───────────────────────────── CSS ───────────────────────────── */
   var CSS = [
     "[hidden]{display:none!important}",
@@ -468,13 +516,13 @@
     ".pos-bl .fab{left:calc(var(--_ox) + env(safe-area-inset-left,0px));bottom:calc(var(--_oy) + env(safe-area-inset-bottom,0px))}",
     ".pos-tr .fab{right:calc(var(--_ox) + env(safe-area-inset-right,0px));top:calc(var(--_oy) + env(safe-area-inset-top,0px))}",
     ".pos-tl .fab{left:calc(var(--_ox) + env(safe-area-inset-left,0px));top:calc(var(--_oy) + env(safe-area-inset-top,0px))}",
-    ".pos-br.open .fab,.pos-tr.open .fab{right:calc(min(100vw,34rem) + var(--_ox))}",
-    ".pos-bl.open .fab,.pos-tl.open .fab{left:calc(min(100vw,34rem) + var(--_ox))}",
+    ".d-drawer.sd-r.fs-r.open .fab{right:calc(min(100vw,var(--_w)) + var(--_ox))}",
+    ".d-drawer.sd-l.fs-l.open .fab{left:calc(min(100vw,var(--_w)) + var(--_ox))}",
     ".badge{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#be123c;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--bg)}",
     /* ngăn kéo */
     ".scrim{position:fixed;inset:0;z-index:2147482999;background:rgba(15,23,42,.22);backdrop-filter:blur(1px)}",
-    ".drawer{position:fixed;top:0;bottom:0;right:0;z-index:2147483001;width:min(100vw,34rem);display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border-left:1px solid var(--bd);box-shadow:var(--sh);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) 0;animation:fh-in .18s ease-out}",
-    ".pos-bl .drawer,.pos-tl .drawer{right:auto;left:0;border-left:0;border-right:1px solid var(--bd);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);animation-name:fh-in-l}",
+    ".drawer{position:fixed;top:0;bottom:0;right:0;z-index:2147483001;width:min(100vw,var(--_w));display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border-left:1px solid var(--bd);box-shadow:var(--sh);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) 0;animation:fh-in .18s ease-out}",
+    ".d-drawer.sd-l .drawer{right:auto;left:0;border-left:0;border-right:1px solid var(--bd);padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);animation-name:fh-in-l}",
     ".hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--bd)}",
     ".hd-t{font-weight:600;font-size:1.15em}",
     ".hd-s{color:var(--muted);font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24rem}",
@@ -607,8 +655,48 @@
     ".card-b{padding:12px 14px}",
     ".pill{padding:3px 10px}",
     ".empty{padding:28px 0}",
-    "@media (max-width:640px){.drawer{width:100vw}.pos-br.open .fab,.pos-tr.open .fab,.pos-bl.open .fab,.pos-tl.open .fab{display:none}.in,.btn,select.in{font-size:16px}.hd,.scroll{padding-left:16px;padding-right:16px}.hd-s{max-width:calc(100vw - 96px)}.card-h{flex-wrap:wrap}.ct{flex:1 1 100%}}",
+    /* kiểu hiển thị (theme.display), cỡ (theme.size), nút mở (theme.launcher) */
+    ".fh{--_w:34rem}.sz-sm{--_w:26rem}.sz-lg{--_w:46rem}",
+    ".d-dialog{--_w:36rem}.d-dialog.sz-sm{--_w:28rem}.d-dialog.sz-lg{--_w:52rem}",
+    ".d-popover{--_w:24rem}.d-popover.sz-sm{--_w:20rem}.d-popover.sz-lg{--_w:30rem}",
+    ".d-sheet{--_h:70vh}.d-sheet.sz-sm{--_h:50vh}.d-sheet.sz-lg{--_h:92vh}",
+    ".d-dialog .drawer,.d-popover .drawer,.d-sheet .drawer{border:1px solid var(--bd);border-radius:calc(var(--r) * 1.3);padding:0;overflow:hidden}",
+    ".d-dialog .scroll,.d-popover .scroll,.d-sheet .scroll{flex:1 1 auto;min-height:0}",
+    ".d-dialog .drawer{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(calc(100vw - 32px),var(--_w));max-height:min(88vh,52rem);animation-name:fh-dlg}",
+    ".d-popover .drawer{top:auto;right:auto;bottom:auto;width:min(calc(100vw - 32px),var(--_w));max-height:min(40rem,max(20rem,calc(100vh - var(--_oy) - 84px)));animation-name:fh-pop}",
+    ".d-popover .hd{padding:12px 16px}.d-popover .scroll{padding:14px 16px 18px;gap:18px}",
+    ".d-popover.fs-r .drawer{right:var(--_ox)}.d-popover.fs-l .drawer{left:var(--_ox)}",
+    ".d-popover.pos-br .drawer,.d-popover.pos-bl .drawer{bottom:calc(var(--_oy) + 60px)}",
+    ".d-popover.pos-tr .drawer,.d-popover.pos-tl .drawer{top:calc(var(--_oy) + 60px)}",
+    ".d-popover.nofab.pos-br .drawer,.d-popover.nofab.pos-bl .drawer{bottom:var(--_oy)}",
+    ".d-popover.nofab.pos-tr .drawer,.d-popover.nofab.pos-tl .drawer{top:var(--_oy)}",
+    ".d-sheet .drawer{top:auto;left:0;right:0;bottom:0;width:auto;max-width:46rem;height:min(92vh,var(--_h));margin:0 auto;border-bottom:0;border-radius:calc(var(--r) * 1.3) calc(var(--r) * 1.3) 0 0;padding-bottom:env(safe-area-inset-bottom,0px);animation-name:fh-up}",
+    ".d-dialog.open .fab,.d-sheet.open .fab{display:none}",
+    ".l-pill .fab{width:auto;min-width:48px;border-radius:999px;padding:0 18px;gap:8px;font-size:15px;font-weight:600;white-space:nowrap}",
+    ".l-pill .fab .ic{width:20px;height:20px}",
+    ".l-pill.open .fab{width:48px;padding:0}",
+    ".l-tab .fab{width:auto;min-width:40px;height:auto;max-height:80vh;padding:14px 10px;gap:8px;writing-mode:vertical-rl;font-size:14px;font-weight:600;white-space:nowrap}",
+    ".l-tab .fab .ic{width:18px;height:18px}",
+    ".l-tab.fs-r .fab{top:50%;bottom:auto;right:0;transform:translateY(-50%);border-radius:12px 0 0 12px}",
+    ".l-tab.fs-l .fab{top:50%;bottom:auto;left:0;transform:translateY(-50%);border-radius:0 12px 12px 0}",
+    ".l-tab .fab:hover{transform:translateY(-50%);filter:brightness(1.1)}",
+    ".l-tab .badge{writing-mode:horizontal-tb}.l-tab.fs-r .badge{right:auto;left:-6px}",
+    ".l-tab.d-drawer.sd-r.fs-r.open .fab{right:min(100vw,var(--_w))}",
+    ".l-tab.d-drawer.sd-l.fs-l.open .fab{left:min(100vw,var(--_w))}",
+    ".l-tab.d-popover:not(.nofab) .drawer{top:50%;bottom:auto;transform:translateY(-50%);max-height:min(88vh,40rem);animation:none}",
+    ".l-tab.d-popover.fs-r:not(.nofab) .drawer{right:52px}.l-tab.d-popover.fs-l:not(.nofab) .drawer{left:52px}",
+    ".chips{display:flex;flex-wrap:wrap;gap:6px}",
+    ".chips button{border:1px solid var(--bd);background:transparent;border-radius:999px;padding:6px 13px;font-size:.92em;cursor:pointer;transition:background .15s,border-color .15s}",
+    ".chips button:hover{background:var(--soft2)}",
+    '.chips button[aria-pressed="true"]{background:var(--p);border-color:var(--p);color:var(--pt);font-weight:600}',
+    ".intro{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}",
+    ".tabs+.form+.lsec,.tabs+.lsec{border-top:0;padding-top:0}",
+    "@keyframes fh-dlg{from{transform:translate(-50%,-48%);opacity:0}to{transform:translate(-50%,-50%);opacity:1}}",
+    "@keyframes fh-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}",
+    "@media (max-width:640px){.d-dialog .drawer,.d-popover .drawer,.d-sheet .drawer{top:auto!important;left:0!important;right:0!important;bottom:0!important;width:auto;max-width:none;transform:none!important;margin:0;border-width:1px 0 0;border-radius:calc(var(--r) * 1.3) calc(var(--r) * 1.3) 0 0;padding-bottom:env(safe-area-inset-bottom,0px);max-height:92vh!important;max-height:92dvh!important;animation:fh-up .18s ease-out}}",
+    "@media (max-width:640px){.d-drawer .drawer{width:100vw}.fh.open .fab{display:none}.in,.btn,select.in{font-size:16px}.hd,.scroll{padding-left:16px;padding-right:16px}.hd-s{max-width:calc(100vw - 96px)}.card-h{flex-wrap:wrap}.ct{flex:1 1 100%}}",
     "@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}",
+    ".still *{animation:none!important}",
     "@media print{:host,.fh{display:none!important}}",
   ].join("\n");
 
@@ -679,7 +767,7 @@
   }
 
   /* ───────────────────────────── Tạo widget ───────────────────────────── */
-  function mountWidget(opts, cfg, hub, project, auth, anon) {
+  function mountWidget(opts, cfg, hub, project, auth, anon, onPage) {
     var disposers = [];
     function on(target, ev, fn, o) {
       target.addEventListener(ev, fn, o);
@@ -711,7 +799,17 @@
       icon: ICON_PATHS[pick("icon")] ? pick("icon") : "lightbulb",
       locale: pick("locale") === "en" ? "en" : "vi",
       label: typeof pick("label") === "string" ? pick("label").slice(0, 24) : "",
+      display: oneOf(pick("display"), ["drawer", "dialog", "popover", "sheet"]),
+      side: oneOf(pick("side"), ["auto", "left", "right"]),
+      size: oneOf(pick("size"), ["md", "sm", "lg"]),
+      launcher: oneOf(pick("launcher"), ["circle", "pill", "tab", "none"]),
+      backdrop: oneOf(pick("backdrop"), ["auto", "on", "off"]),
     };
+    function oneOf(v, list) { return list.indexOf(v) >= 0 ? v : list[0]; }
+    var fabSide = /left$/.test(TH.position) ? "l" : "r";
+    var panelSide = TH.side === "left" ? "l" : TH.side === "right" ? "r" : fabSide;
+    // Khung nhỏ cạnh nút mặc định không chặn trang phía sau; các kiểu khác thì có.
+    var modal = TH.backdrop === "on" || (TH.backdrop === "auto" && TH.display !== "popover");
     ["offsetX", "offsetY"].forEach(function (k) {
       var n = parseInt(pick(k), 10);
       TH[k] = isFinite(n) ? Math.max(0, Math.min(200, n)) : 20;
@@ -724,19 +822,24 @@
         else STR[k] = overrides[k];
       }
     });
-    if (TH.label) STR.title = TH.label;
+    // Nhãn nút cũng là tiêu đề hộp, trừ khi đã đặt riêng chuỗi `title`.
+    if (TH.label && typeof overrides.title !== "string") STR.title = TH.label;
     var LOC = TH.locale === "en" ? "en-US" : "vi-VN";
     function t(k, vars) {
       return fmt(STR[k] != null ? STR[k] : k, vars);
     }
 
     /* — cấu hình — */
-    var feat = Object.assign({ scopePicker: true, elementPicker: true, voice: true, attachments: true, planApproval: false, successCriteria: false, screenshot: "optional", models: [], textSelection: false, selectionScope: "", selectionRoles: [], hidePaths: [] }, cfg.features || {});
+    var feat = Object.assign({ scopePicker: true, elementPicker: true, voice: true, attachments: true, planApproval: false, successCriteria: false, screenshot: "optional", models: [], textSelection: false, selectionScope: "", selectionRoles: [], hidePaths: [], typePicker: "select", defaultType: "", titleField: true, bodyField: "optional", contactFields: "optional", history: "below", intro: "", afterSend: "stay", showPath: true, pushPrompt: true, devices: "all", visibleRoles: [], showPaths: [] }, cfg.features || {});
+    // Phải còn ít nhất một ô để viết.
+    var bodyMode = !feat.titleField ? "required" : feat.bodyField;
+    var noList = anon || feat.history === "off";
+    var tabbed = !noList && feat.history === "tab";
     var models = Array.isArray(feat.models) ? feat.models.filter(function (m) { return m && typeof m.id === "string"; }) : [];
     var allTypes = (Array.isArray(cfg.types) ? cfg.types : []).filter(function (x) { return x && typeof x.id === "string"; });
     /* Loại giới hạn theo vai trò (types[].roles): ẩn khỏi danh sách nếu vai trò trong token không khớp. Hub vẫn kiểm lại ở API. */
     function typeAllowed(x) {
-      if (!x.roles || !x.roles.length) return true;
+      if (!x.roles || !x.roles.length || opts.preview) return true;
       var tok = auth.peek();
       var role = tok ? jwtPayload(tok).role : null;
       return !!role && x.roles.indexOf(role) >= 0;
@@ -763,7 +866,7 @@
     host.style.cssText = "all:initial";
     var shadow = host.attachShadow({ mode: "open" });
     var style = h("style", { text: CSS });
-    var wrap = h("div", { class: "fh pos-" + (TH.position === "bottom-right" ? "br" : TH.position === "bottom-left" ? "bl" : TH.position === "top-right" ? "tr" : "tl") + (mountEl ? " mount" : "") });
+    var wrap = h("div", { class: "fh pos-" + (TH.position === "bottom-right" ? "br" : TH.position === "bottom-left" ? "bl" : TH.position === "top-right" ? "tr" : "tl") + (mountEl ? " mount" : " d-" + TH.display + " sz-" + TH.size + " l-" + TH.launcher + " fs-" + fabSide + " sd-" + panelSide) + (opts.preview ? " still" : "") });
     shadow.appendChild(style);
     shadow.appendChild(wrap);
 
@@ -817,6 +920,7 @@
     /* — gọi API — */
     function api(method, path, o) {
       o = o || {};
+      if (opts.preview) return Promise.resolve(previewReply(method, path));
       var url = hub + "/api/v1" + path;
       function attempt(n) {
         return (anon ? Promise.resolve(null) : auth.get(n > 0)).then(function (tok) {
@@ -841,6 +945,20 @@
         });
       }
       return attempt(0);
+    }
+    /** Xem trước trong bảng điều khiển: dữ liệu mẫu, không gọi mạng và không lưu gì. */
+    function previewReply(method, path) {
+      var at = new Date(Date.now() - 3600000).toISOString();
+      function item(id, title, status) {
+        return { id: id, title: title, status: status, kind: "function", type: allTypes[0] && allTypes[0].id, scope: "page", pagePath: "/vi-du", createdAt: at, updatedAt: at, userVerdict: "accepted" };
+      }
+      var items = [item("mau-1", TH.locale === "en" ? "Sample: add an export button" : "Ví dụ: thêm nút xuất Excel", "reviewing"), item("mau-2", TH.locale === "en" ? "Sample: typo in the heading" : "Ví dụ: sai chính tả ở tiêu đề", "done")];
+      if (method === "POST" && path === "/feedback") return { ok: true, status: 201, data: { feedback: { id: "mau-1" } } };
+      if (method !== "GET") return { ok: false, status: 403, data: { error: TH.locale === "en" ? "This is only a preview." : "Đây là bản xem trước." } };
+      if (path === "/feedback") return { ok: true, status: 200, data: { items: items } };
+      if (path === "/feedback?summary=1") return { ok: true, status: 200, data: { awaitingIds: [] } };
+      if (path === "/push") return { ok: true, status: 200, data: { enabled: true, devices: 0 } };
+      return { ok: false, status: 404, data: null };
     }
     function errText(r) {
       if (r.status === 0) return t("err_network");
@@ -928,6 +1046,7 @@
     /* ──────────────────── Biểu mẫu gửi góp ý ──────────────────── */
     var F = {};
     var form = h("form", { class: "form", novalidate: "" });
+    if (typeof feat.intro === "string" && feat.intro.trim()) form.appendChild(h("div", { class: "intro", text: feat.intro.trim() }));
 
     // đề xuất sửa chữ đang bôi đen
     F.offerText = h("span");
@@ -964,7 +1083,14 @@
     if (formTypes.length > 1) {
       F.type = h("select", { class: "in grow", "aria-label": t("type_label") }, formTypes.map(function (x) { return h("option", { value: x.id, text: x.label || x.id }); }));
       F.type.addEventListener("change", guard(onTypeChange));
-      typeRow.appendChild(F.type);
+      // Kiểu "hàng nút" và "ẩn" vẫn giữ ô chọn này làm nơi chứa giá trị (chỉ không gắn vào trang).
+      if (feat.typePicker !== "buttons" && feat.typePicker !== "hidden") typeRow.appendChild(F.type);
+      if (feat.typePicker === "buttons") {
+        F.typeBtns = {};
+        form.appendChild(h("div", { class: "chips", role: "group", "aria-label": t("type_label") }, formTypes.map(function (x) {
+          return (F.typeBtns[x.id] = h("button", { type: "button", "aria-pressed": "false", onclick: guard(function () { F.type.value = x.id; onTypeChange(); }) }, x.label || x.id));
+        })));
+      }
     }
     if (models.length) {
       F.model = h("select", { class: "in grow", "aria-label": t("model_label"), title: t("model_label") }, models.map(function (m) { return h("option", { value: m.id, text: (m.label || m.id) }); }));
@@ -983,10 +1109,11 @@
 
     // tiêu đề + mô tả
     F.title = h("input", { class: "in", maxlength: "200", "aria-label": t("title_aria"), autocomplete: "off" });
-    form.appendChild(F.title);
+    if (feat.titleField) form.appendChild(F.title);
     F.body = h("textarea", { class: "in", rows: "3", maxlength: "20000", "aria-label": t("body_aria"), placeholder: feat.attachments ? t("body_ph") : t("body_ph_plain") });
     var bodyMic = micButton(function (x) { appendText(F.body, x); });
-    form.appendChild(h("div", { class: "rel" }, [F.body, bodyMic]));
+    F.bodyBox = h("div", { class: "rel", hidden: bodyMode === "hidden" }, [F.body, bodyMic]);
+    form.appendChild(F.bodyBox);
     if (feat.attachments) on(F.body, "paste", guard(onPaste));
 
     // ảnh chụp trang (tự động, người gửi bỏ được)
@@ -1013,9 +1140,10 @@
       F.plan = h("input", { type: "checkbox", id: "fh-plan" });
       form.appendChild(h("label", { class: "chk" }, [F.plan, t("plan_check")]));
     }
-    if (anon) {
-      F.name = h("input", { class: "in", maxlength: "120", placeholder: t("anon_name"), "aria-label": t("anon_name"), autocomplete: "name" });
-      F.email = h("input", { class: "in", type: "email", maxlength: "200", placeholder: t("anon_email"), "aria-label": t("anon_email"), autocomplete: "email" });
+    if (anon && feat.contactFields !== "off") {
+      var req = feat.contactFields === "required" ? "_req" : "";
+      F.name = h("input", { class: "in", maxlength: "120", placeholder: t("anon_name" + req), "aria-label": t("anon_name" + req), autocomplete: "name" });
+      F.email = h("input", { class: "in", type: "email", maxlength: "200", placeholder: t("anon_email" + req), "aria-label": t("anon_email" + req), autocomplete: "email" });
       form.appendChild(h("div", { class: "row" }, [h("div", { class: "grow" }, F.name), h("div", { class: "grow" }, F.email)]));
     }
 
@@ -1088,12 +1216,28 @@
     function onTypeChange() {
       var isContent = kindOf(curType()) === "content";
       F.sug.hidden = !isContent;
+      if (F.typeBtns) Object.keys(F.typeBtns).forEach(function (k) { F.typeBtns[k].setAttribute("aria-pressed", String(k === F.type.value)); });
+    }
+    function resetType() {
+      if (F.type && formTypes.some(function (x) { return x.id === feat.defaultType; })) F.type.value = feat.defaultType;
+      else if (F.type) F.type.value = formTypes[0].id;
+      onTypeChange();
+    }
+    /** Người dùng đang viết dở? Dùng để không đổi thẻ hay dựng lại widget làm mất nội dung. */
+    function hasDraft() {
+      return !!(F.title.value.trim() || F.body.value.trim() || F.before.value.trim() || F.after.value.trim() || S.files.length || S.target);
+    }
+    function focusFirst() {
+      if (opts.preview) return; // khung xem trước không được giật con trỏ khỏi ô đang sửa ở bảng điều khiển
+      var el = tabbed && S.tab === "list" ? tabBtns.list : feat.titleField ? F.title : F.body;
+      try { el.focus(); } catch (e) {}
     }
     function setScope(v) {
       S.scope = v;
       if (F.scopeBtns) Object.keys(F.scopeBtns).forEach(function (k) { F.scopeBtns[k].setAttribute("aria-pressed", String(k === v)); });
       if (F.pickRow) F.pickRow.hidden = v !== "page";
       F.title.placeholder = v === "system" ? t("title_ph_system") : t("title_ph_page");
+      if (!feat.titleField) F.body.placeholder = F.title.placeholder;
     }
     setScope("page");
     function paintChip() {
@@ -1129,7 +1273,7 @@
       F.offer.hidden = true;
       F.after.focus();
     }
-    onTypeChange();
+    resetType();
 
     /* — ảnh chụp trang — */
     function maskNode(n) {
@@ -1245,11 +1389,35 @@
       F.offer.hidden = true;
       paintFiles();
       paintChip();
+      F.bodyBox.hidden = bodyMode === "hidden";
+      // Không thấy ô chọn loại thì người dùng không tự đổi lại được: về loại mặc định cho lần gửi sau.
+      if (feat.typePicker === "hidden") resetType();
+    }
+    /** Tiêu đề khi biểu mẫu không có ô tiêu đề: dòng đầu của nội dung, cắt gọn ở ranh giới từ. */
+    function titleFromBody(body) {
+      var line = body.split("\n").map(function (x) { return x.trim(); }).filter(function (x) { return x.length >= 4; })[0] || body.replace(/\s+/g, " ").trim();
+      if (line.length <= 90) return line;
+      var cut = line.slice(0, 90), sp = cut.lastIndexOf(" ");
+      return (sp > 40 ? cut.slice(0, sp) : cut) + "…";
+    }
+    var closeTimer = null;
+    disposers.push(function () { clearTimeout(closeTimer); });
+    function closeSoon() {
+      if (feat.afterSend !== "close" || mountEl) return;
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(guard(function () { 
+        // Người dùng đã chuyển sang đọc hay trả lời góp ý cũ thì đừng đóng ngang.
+        if (S.open && !S.busy && !hasDraft() && S.tab !== "list" && !(listSec && listSec.contains(shadow.activeElement))) setOpen(false);
+       }), 2500);
     }
     function submit(allowDuplicate) {
-      var title = F.title.value.trim();
-      if (title.length < 4) { setMsg(t("err_title")); F.title.focus(); return Promise.resolve(); }
+      var bodyText = F.body.value.trim();
+      // Không có ô tiêu đề: dùng tiêu đề tự điền khi sửa chữ, nếu không thì lấy từ nội dung.
+      var title = feat.titleField ? F.title.value.trim() : (kindOf(curType()) === "content" && F.title.value.trim()) || titleFromBody(bodyText);
+      if (title.length < 4) { setMsg(t(feat.titleField ? "err_title" : "err_body")); focusFirst(); return Promise.resolve(); }
+      if (feat.titleField && bodyMode === "required" && bodyText.length < 4 && !(kindOf(curType()) === "content" && F.after.value.trim())) { setMsg(t("err_body")); F.body.focus(); return Promise.resolve(); }
       var email = F.email ? F.email.value.trim() : "";
+      if (F.email && feat.contactFields === "required" && (!email || !F.name.value.trim())) { setMsg(t("err_contact")); (F.name.value.trim() ? F.email : F.name).focus(); return Promise.resolve(); }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setMsg(t("err_email")); return Promise.resolve(); }
       S.busy = true;
       F.submit.disabled = true;
@@ -1260,8 +1428,7 @@
         title: title, scope: S.scope, source: "widget", pagePath: safePath(), pageUrl: safeUrl(),
       };
       if (typeId) payload.type = typeId;
-      var body = F.body.value.trim();
-      if (body) payload.body = body;
+      if (bodyText) payload.body = bodyText;
       if (S.scope === "page" && S.target) payload.pageTarget = (S.target.selector + " | " + S.target.text).slice(0, 500);
       if (kindOf(typeId) === "content") {
         var b = F.before.value.trim(), a = F.after.value.trim();
@@ -1272,7 +1439,7 @@
       if (F.model && F.model.value) { payload.aiModel = F.model.value; payload.aiProvider = "claude"; }
       if (allowDuplicate) payload.allowDuplicate = true;
       if (anon) {
-        if (F.name.value.trim()) payload.name = F.name.value.trim();
+        if (F.name && F.name.value.trim()) payload.name = F.name.value.trim();
         if (email) payload.email = email;
       }
       // Ngữ cảnh tự động (ứng dụng chủ ghi đè được qua getContext): tiêu đề trang, cỡ màn hình, ngôn ngữ.
@@ -1304,7 +1471,8 @@
         var failed = [];
         var uploaded = 0;
         setMsg(executeMode ? t("sent_ai") : t("sent"));
-        if (!anon && id) {
+        if (tabbed) loadList(); // ở lại thẻ "Góp ý mới" để thấy lời cảm ơn
+        else if (!noList && id && feat.afterSend !== "close") {
           S.openId = id;
           loadList().then(function () { revealCard(id); });
         }
@@ -1326,11 +1494,13 @@
           }, Promise.resolve());
         }).then(function () {
           if (files.length) setMsg(failed.length ? t("sent_fail", { names: failed.join(", ") }) : executeMode ? t("sent_ai") : t("sent"));
-          if (!anon && id && uploaded) return loadList();
-        });
+          if (!noList && id && uploaded) return loadList();
+        }).then(function () { S.sent = !failed.length; });
       }).then(function () {
         S.busy = false;
         F.submit.disabled = false;
+        if (S.sent) { S.sent = false; closeSoon(); }
+        scheduleScan();
       }, function (e) {
         log(e);
         S.busy = false;
@@ -1342,7 +1512,7 @@
       F.dup.textContent = "";
       F.dup.appendChild(h("div", { text: t("dup", { title: d.title, status: statusLabel(d.status) }) }));
       F.dup.appendChild(h("div", { class: "row" }, [
-        h("button", { type: "button", class: "btn sm", onclick: function () {
+        noList ? null : h("button", { type: "button", class: "btn sm", onclick: function () {
           F.dup.hidden = true;
           S.openId = d.id;
           loadList().then(function () { revealCard(d.id); });
@@ -1354,13 +1524,34 @@
 
     /* ──────────────────── Danh sách + thẻ góp ý ──────────────────── */
     var listSec = null, listHead, awaitBox, listEl, emptyEl, pushBox;
-    if (!anon) {
+    var tabBar = null, tabBtns = {};
+    if (tabbed) {
+      tabBar = h("div", { class: "seg tabs", role: "group", "aria-label": t("tabs_label") }, ["new", "list"].map(function (k) {
+        return (tabBtns[k] = h("button", { type: "button", onclick: guard(function () { setTab(k); }) }));
+      }));
+    }
+    function paintTabs() {
+      if (!tabbed) return;
+      tabBtns["new"].textContent = t("tab_new");
+      tabBtns.list.textContent = S.awaiting.length ? t("tab_wait", { n: S.awaiting.length }) : t("tab_list", { n: S.items.length });
+      Object.keys(tabBtns).forEach(function (k) { tabBtns[k].setAttribute("aria-pressed", String(k === S.tab)); });
+    }
+    function setTab(k) {
+      if (!tabbed) return;
+      S.tab = k;
+      form.hidden = k !== "new";
+      listSec.hidden = k !== "list";
+      paintTabs();
+    }
+    if (!noList) {
       listHead = h("div", { class: "lh" });
       awaitBox = h("div", { class: "warn", hidden: true });
       pushBox = h("div", { class: "note pushbox", hidden: true });
       listEl = h("div", { class: "list" });
       emptyEl = h("div", { class: "empty", text: t("list_empty") });
       listSec = h("div", { class: "lsec" }, [listHead, awaitBox, pushBox, emptyEl, listEl]);
+      if (tabbed) listHead.hidden = true;
+      setTab("new");
     }
 
     function spinner() { return h("span", { class: "spin", "aria-hidden": "true" }); }
@@ -1590,7 +1781,8 @@
     }
 
     function renderList() {
-      if (anon) return;
+      if (noList) return;
+      paintTabs();
       var items = S.items;
       listHead.textContent = t("list_title", { n: items.length });
       emptyEl.hidden = items.length > 0;
@@ -1615,6 +1807,7 @@
     function revealCard(id) {
       var c = S.cards[id];
       if (!c) return;
+      setTab("list");
       S.openId = id;
       Object.keys(S.cards).forEach(function (k) {
         var want = k === id;
@@ -1627,7 +1820,7 @@
     }
 
     function loadList() {
-      if (anon) return Promise.resolve();
+      if (noList) return Promise.resolve();
       return api("GET", "/feedback").then(function (r) {
         if (!r.ok || !r.data) return;
         S.items = (r.data.items || []).filter(function (x) { return x.kind !== "question"; });
@@ -1641,7 +1834,7 @@
       });
     }
     function loadSummary() {
-      if (anon) return Promise.resolve();
+      if (noList) return Promise.resolve();
       return api("GET", "/feedback?summary=1").then(function (r) {
         if (!r.ok || !r.data || !Array.isArray(r.data.awaitingIds)) return;
         S.awaiting = r.data.awaitingIds;
@@ -1655,6 +1848,7 @@
        thông báo khi hub được thêm vào Màn hình chính) — widget chỉ hiện trạng thái và mở trang đó bằng một liên kết ngắn hạn.
        Mọi lỗi ở đây đều im lặng: ô thông báo ẩn đi, phần còn lại của widget không bị ảnh hưởng. */
     function pushCapability() {
+      if (opts.preview) return "ok";
       try {
         var ua = navigator.userAgent || "";
         var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1696,7 +1890,7 @@
       });
     }
     function loadPush(force) {
-      if (anon || !pushBox) return Promise.resolve();
+      if (noList || !pushBox || !feat.pushPrompt) return Promise.resolve();
       if (!force && Date.now() - S.pushAt < 30000) return Promise.resolve();
       S.pushAt = Date.now();
       return api("GET", "/push").then(function (r) {
@@ -1709,7 +1903,7 @@
 
     /* ── bấm vào thông báo đẩy → trang của ứng dụng chủ mở kèm #fh-open=<id> → widget mở đúng góp ý ── */
     function consumeDeepLink() {
-      if (anon) return;
+      if (noList) return;
       var m = /(?:^|[#&])fh-open=([\w-]{6,64})/.exec(location.hash || "");
       if (!m) return;
       S.pendingOpen = m[1];
@@ -1724,7 +1918,7 @@
 
     /* ──────────────────── Nút nổi, ngăn kéo ──────────────────── */
     var fab = null, badge = null, drawer = null, scrim = null, titleSub = null, closeBtn = null, panel = null;
-    var fabEnabled = !mountEl && opts.fab !== false;
+    var fabEnabled = !mountEl && opts.fab !== false && TH.launcher !== "none";
     if (!mountEl) {
       fab = h("button", { type: "button", class: "fab", "aria-haspopup": "dialog", "aria-expanded": "false", onclick: guard(function () { S.openedVia = "fab"; setOpen(!S.open); }) });
       badge = h("span", { class: "badge", hidden: true, "aria-hidden": "true" });
@@ -1733,18 +1927,19 @@
       titleSub = h("div", { class: "hd-s" });
       closeBtn = h("button", { type: "button", class: "x", "aria-label": t("close"), onclick: guard(function () { setOpen(false); }) }, ic("close"));
       var scroller = h("div", { class: "scroll" });
-      drawer = h("aside", { class: "drawer", role: "dialog", "aria-modal": "true", "aria-label": t("title"), hidden: true }, [
+      drawer = h("aside", { class: "drawer", role: "dialog", "aria-modal": String(modal), "aria-label": t("title"), hidden: true }, [
         h("header", { class: "hd" }, [h("div", { style: "min-width:0" }, [h("div", { class: "hd-t", text: t("title") }), titleSub]), closeBtn]),
         scroller,
       ]);
       wrap.appendChild(scrim);
       wrap.appendChild(drawer);
+      if (tabBar) scroller.appendChild(tabBar);
       scroller.appendChild(form);
       if (listSec) scroller.appendChild(listSec);
       on(drawer, "keydown", guard(trapTab));
       paintFab();
     } else {
-      panel = h("div", { class: "panel" }, [h("div", { class: "hd-t", text: t("title") }), form]);
+      panel = h("div", { class: "panel" }, [h("div", { class: "hd-t", text: t("title") }), tabBar, form]);
       if (listSec) panel.appendChild(listSec);
       wrap.appendChild(panel);
     }
@@ -1754,7 +1949,7 @@
     wrap.appendChild(pickLayer);
 
     function trapTab(e) {
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || !modal) return;
       var nodes = Array.prototype.filter.call(drawer.querySelectorAll("button,input,textarea,select,a[href]"), function (n) {
         return !n.disabled && n.type !== "hidden" && n.getClientRects().length > 0;
       });
@@ -1769,8 +1964,10 @@
       paintLaunchers();
       if (!fab) return;
       fab.hidden = !fabEnabled || S.fabHidden || S.pathHidden;
+      wrap.classList.toggle("nofab", fab.hidden);
       fab.textContent = "";
       fab.appendChild(ic(S.open ? "close" : TH.icon));
+      if (TH.launcher !== "circle" && !S.open) fab.appendChild(h("span", { text: TH.label || t("launcher_tip") }));
       var n = S.awaiting.length;
       if (!S.open && n > 0) fab.appendChild(badge);
       var label = n ? t("fab_wait", { n: n }) : TH.label || t("fab_tip");
@@ -1816,13 +2013,17 @@
       if (v === S.open) return;
       S.open = v;
       drawer.hidden = !v;
-      scrim.hidden = !v;
+      scrim.hidden = !v || !modal;
+      clearTimeout(closeTimer);
       wrap.classList.toggle("open", v);
       paintFab();
       if (v) {
         hideSelBubble();
         S.lastFocus = S.openedVia === "trigger" && S.triggerEl ? S.triggerEl : document.activeElement;
         titleSub.textContent = t("at_page", { path: location.pathname });
+        titleSub.hidden = !feat.showPath;
+        // Số đỏ trên nút báo có góp ý chờ trả lời: mở thẳng danh sách, trừ khi đang viết dở.
+        if (tabbed) setTab(S.awaiting.length && !hasDraft() && S.openedVia !== "selection" ? "list" : "new");
         var ts = lastSel && Date.now() - lastSel.at < 120000 ? lastSel.text : null;
         if (ts) { S.sel = ts; lastSel = null; }
         showOffer();
@@ -1831,14 +2032,15 @@
         loadSummary();
         loadPush();
         startOpenTimers();
-        setTimeout(function () { try { F.title.focus(); } catch (e) {} }, 0);
+        setTimeout(focusFirst, 0);
       } else {
         stopOpenTimers();
         stopVoice();
         if (!silentFocus) {
           var back = S.openedVia === "trigger" && S.lastFocus && S.lastFocus.isConnected ? S.lastFocus : fab && !fab.hidden ? fab : S.lastFocus;
-          try { if (back && back.focus) back.focus(); } catch (e) {}
+          try { if (back && back.focus && !opts.preview) back.focus(); } catch (e) {}
         }
+        scheduleScan();
       }
       emit(v);
     }
@@ -1885,8 +2087,8 @@
         pickHandlers = null;
         pickLayer.hidden = true;
         if (picked) { S.target = picked; setScope("page"); paintChip(); }
-        if (wasOpen) { S.openedVia = S.openedVia || "fab"; setOpen(true); }
-        else if (mountEl) F.title.focus();
+        if (wasOpen) { S.openedVia = S.openedVia || "fab"; setOpen(true); setTab("new"); }
+        else if (mountEl) focusFirst();
       }
       var swallow = function (e) {
         if (!targetAt(e)) return;
@@ -1945,20 +2147,29 @@
     function api_open() {
       if (mountEl) {
         try { host.scrollIntoView({ block: "start" }); } catch (e) {}
-        F.title.focus();
+        setTab("new");
+        focusFirst();
       }
     }
 
-    /* ── ẩn mọi lối vào ở các trang trong features.hidePaths (vd. trang làm bài thi) ── */
-    var hidePaths = (Array.isArray(feat.hidePaths) ? feat.hidePaths : []).filter(function (p) {
-      return typeof p === "string" && p.charAt(0) === "/";
-    });
+    /* ── ai, thiết bị nào, trang nào thấy lối vào (features.hidePaths / showPaths / pageRules[].hide / devices / visibleRoles) ── */
+    function paths(k) {
+      return (Array.isArray(feat[k]) ? feat[k] : []).filter(function (p) { return typeof p === "string" && p.charAt(0) === "/"; });
+    }
+    var hidePaths = paths("hidePaths"), showPaths = paths("showPaths"), rules = pageRules(cfg);
+    var phone = null;
+    try { phone = W.matchMedia("(max-width:640px)"); } catch (e) {}
+    if (phone && phone.addEventListener) on(phone, "change", guard(function () { syncPath(); }));
     function pathHidden() {
+      if (opts.preview) return false;
       var p = location.pathname;
-      return hidePaths.some(function (x) {
-        x = x.replace(/\/+$/, "");
-        return x ? p === x || p.indexOf(x + "/") === 0 : p === "/";
-      });
+      function hit(x) { return matchPath(x, p); }
+      if (hidePaths.some(hit) || (showPaths.length && !showPaths.some(hit))) return true;
+      var rule = matchRule(rules, p);
+      if (rule && rule.hide) return true;
+      if (phone && feat.devices === "mobile" && !phone.matches) return true;
+      if (phone && feat.devices === "desktop" && phone.matches) return true;
+      return !roleAllowed(feat.visibleRoles);
     }
     function syncPath() {
       var hid = pathHidden();
@@ -1985,7 +2196,7 @@
       return s;
     }
     function mountLaunchers() {
-      if (mountEl) return;
+      if (mountEl || dead) return;
       var els;
       try { els = document.querySelectorAll("[data-feedbackhub-launcher]"); } catch (e) { return; }
       Array.prototype.forEach.call(els, function (el) {
@@ -2046,8 +2257,9 @@
     }
     /* Chỉ những vai trò (claim `role` của token) trong features.selectionRoles được thấy bong bóng; rỗng = mọi người.
        Đây chỉ là cách ẩn giao diện — ai gửi được góp ý vẫn dùng được nút chung. */
-    function selectionAllowed() {
-      var roles = Array.isArray(feat.selectionRoles) ? feat.selectionRoles : [];
+    function selectionAllowed() { return roleAllowed(feat.selectionRoles); }
+    function roleAllowed(list) {
+      var roles = Array.isArray(list) ? list : [];
       if (!roles.length) return true;
       var tok = auth.peek();
       var role = tok ? String(jwtPayload(tok).role || "").toLowerCase() : "";
@@ -2099,6 +2311,7 @@
         // Dự án không có loại "nội dung": đưa đoạn trích vào mô tả.
         S.sel = null;
         F.offer.hidden = true;
+        F.bodyBox.hidden = false;
         var q = t("sel_body", { text: txt.length > 300 ? txt.slice(0, 300) + "…" : txt });
         F.body.value = F.body.value.trim() ? q + "\n\n" + F.body.value : q + "\n\n";
         try { F.body.focus(); } catch (e) {}
@@ -2137,12 +2350,14 @@
     }
 
     /* ── theo dõi trang: ứng dụng một trang (SPA) đổi đường dẫn và vẽ lại header mà không tải lại trang ── */
-    var scanTimer = null;
+    var scanTimer = null, dead = false;
     function scheduleScan() {
-      if (scanTimer) return;
+      if (scanTimer || dead) return;
       scanTimer = setTimeout(guard(function () {
         scanTimer = null;
         syncPath();
+        // Trang mới có quy tắc riêng → dựng lại widget theo cấu hình của trang đó (bản này bị gỡ).
+        if (onPage && onPage()) return;
         mountLaunchers();
       }), 150);
     }
@@ -2151,7 +2366,7 @@
       bodyObs.observe(document.body || document.documentElement, { childList: true, subtree: true });
       disposers.push(function () { bodyObs.disconnect(); clearTimeout(scanTimer); });
     } catch (e) {}
-    on(W, "popstate", guard(syncPath));
+    on(W, "popstate", guard(scheduleScan));
 
     /* ── gắn vào trang ── */
     if (mountEl) mountEl.appendChild(host);
@@ -2161,7 +2376,7 @@
     syncPath();
     mountLaunchers();
 
-    if (!anon) {
+    if (!noList) {
       loadSummary();
       consumeDeepLink();
       timers.summary = setInterval(guard(function () { if (visible()) loadSummary(); }), 60000);
@@ -2185,7 +2400,10 @@
       close: function () { setOpen(false); },
       refresh: function () { loadSummary(); return loadList(); },
       hideFab: function (b) { S.fabHidden = !!b; paintFab(); },
+      /** Dựng lại được mà không làm mất gì của người dùng? */
+      idle: function () { return !S.open && !S.picking && !S.busy && !hasDraft(); },
       destroy: function () {
+        dead = true;
         clearInterval(timers.summary);
         stopOpenTimers();
         stopVoice();
@@ -2214,6 +2432,7 @@
     return {
       project: d.project, hub: d.hub, tokenUrl: d.tokenUrl, position: d.position, colorScheme: d.colorScheme,
       label: d.label, icon: d.icon, locale: d.locale, offsetX: d.offsetX, offsetY: d.offsetY, trigger: d.trigger,
+      display: d.display, side: d.side, size: d.size, launcher: d.launcher, backdrop: d.backdrop,
       fab: d.fab == null ? undefined : d.fab !== "false", mount: d.mount, mask: d.mask,
     };
   }
@@ -2233,9 +2452,12 @@
     var hub = String(opts.hub || SCRIPT_ORIGIN).replace(/\/+$/, "");
     return domReady()
       .then(function () {
+        // Bảng điều khiển xem trước bản nháp: cấu hình đưa thẳng vào, không gọi hub.
+        if (opts.preview) return opts.preview;
         return fetch(hub + "/api/v1/config?project=" + encodeURIComponent(project), { headers: { Accept: "application/json" } });
       })
       .then(function (r) {
+        if (opts.preview) return r;
         if (!r.ok) throw new Error("config HTTP " + r.status);
         return r.json();
       })
@@ -2244,13 +2466,26 @@
         var auth = makeAuth(opts);
         return (auth.hasSource ? auth.get() : Promise.resolve(null)).then(function (tok) {
           if (myGen !== gen) return null;
-          var anon = !tok;
+          var anon = opts.preview ? !!opts.previewAnonymous : !tok;
           if (anon && !cfg.anonymousSubmit) {
             log(auth.hasSource ? "Không có token người dùng nên không hiện widget." : "Chưa cấu hình data-token-url hoặc getToken, và dự án không cho gửi ẩn danh.");
             return null;
           }
-          instance = mountWidget(opts, cfg, hub, project, auth, anon);
-          if (queuedFabHidden != null) instance.hideFab(queuedFabHidden);
+          var rules = opts.preview ? [] : pageRules(cfg), cur = null;
+          var mount = function () {
+            cur = matchRule(rules, location.pathname);
+            instance = null;
+            instance = mountWidget(opts, applyRule(cfg, cur), hub, project, auth, anon, rules.length ? onPage : null);
+            if (queuedFabHidden != null) instance.hideFab(queuedFabHidden);
+          };
+          /** Đổi trang: trả true nếu đã thay bằng widget mới. Người dùng đang mở hay viết dở thì chờ họ xong. */
+          var onPage = function () {
+            if (myGen !== gen || !instance || matchRule(rules, location.pathname) === cur || !instance.idle()) return false;
+            instance.destroy();
+            mount();
+            return true;
+          };
+          mount();
           if (queuedOpen) { queuedOpen = false; instance.open(); }
           return instance;
         });
@@ -2263,7 +2498,7 @@
 
   W.FeedbackHub = {
     __loaded: true,
-    version: "1.2.0",
+    version: "1.3.0",
     init: function (o) {
       explicitInit = true;
       var base = DATA_SCRIPT && DATA_SCRIPT.dataset.project ? readData(DATA_SCRIPT) : {};

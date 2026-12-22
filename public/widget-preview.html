@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Xem trước widget</title>
+  <style>
+    :root { color-scheme: light; }
+    :root.dark { color-scheme: dark; }
+    body { margin: 0; font: 15px/1.6 system-ui, sans-serif; background: #f6f7f9; color: #1f2933; }
+    .dark body { background: #101317; color: #dfe4ea; }
+    header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #dfe3e8; }
+    .dark header { background: #181c22; border-color: #2b313a; }
+    header b { margin-right: auto; }
+    main { max-width: 44rem; padding: 20px; }
+    h1 { font-size: 1.3rem; margin: 0 0 8px; }
+    .line { height: 10px; border-radius: 5px; background: #dfe3e8; margin: 12px 0; }
+    .dark .line { background: #2b313a; }
+  </style>
+</head>
+<body>
+  <!-- Trang tĩnh do bảng điều khiển nhúng (Cài đặt → Giao diện / Tính năng). Nhận cấu hình nháp qua postMessage cùng nguồn. -->
+  <header><b>Ứng dụng của bạn</b><span id="slot"></span></header>
+  <main>
+    <h1>Trang mẫu</h1>
+    <p>Đây là widget thật chạy với cấu hình đang sửa. Bấm nút góp ý để thử; hãy bôi đen đoạn chữ này nếu bật góp ý khi bôi đen. Không có gì được gửi đi.</p>
+    <div class="line" style="width:92%"></div>
+    <div class="line" style="width:78%"></div>
+    <div class="line" style="width:85%"></div>
+    <div class="line" style="width:40%"></div>
+  </main>
+  <script src="widget.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var open = true, applying = false, last = "";
+      window.addEventListener("feedbackhub:state", function (e) { if (!applying) open = !!(e.detail && e.detail.open); });
+      window.addEventListener("message", function (e) {
+        if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== "fh-preview") return;
+        var d = e.data, sig = JSON.stringify(d);
+        if (sig === last) return;
+        last = sig;
+        document.documentElement.classList.toggle("dark", !!d.dark);
+        // Không có nút nổi thì cho xem nút đặt sẵn trên thanh tiêu đề, để còn chỗ mở lại hộp.
+        var slot = document.getElementById("slot");
+        slot.textContent = "";
+        if (d.config && d.config.theme && d.config.theme.launcher === "none") {
+          var el = document.createElement("span");
+          el.hidden = true;
+          el.setAttribute("data-feedbackhub-launcher", "");
+          slot.appendChild(el);
+        }
+        applying = true; // gỡ bản cũ có bắn trạng thái "đóng": không tính là người dùng đóng
+        window.FeedbackHub.init({ project: "xem-truoc", preview: d.config, previewAnonymous: !!d.anonymous });
+        applying = false;
+        if (open) window.FeedbackHub.open();
+        else window.FeedbackHub.close();
+      });
+      window.parent.postMessage({ type: "fh-preview-ready" }, location.origin);
+    })();
+  </script>
+</body>
+</html>

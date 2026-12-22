@@ -5,6 +5,7 @@ import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { removeProjectFiles } from "@/lib/storage";
 import { contrastWarnings, parseTheme } from "@/lib/theme";
+import { widgetFeatureShape } from "@/lib/widget-config";
 import { mailConfigured, projectNotify } from "@/lib/notify";
 import { assertPublicHttpUrl } from "@/lib/safe-url";
 
@@ -41,10 +42,9 @@ const patch = z
     deliver: z.enum(["branch", "deploy"]),
     types: z.array(z.object({ id: z.string().regex(/^[a-z0-9_-]{1,40}$/), label: z.string().min(1).max(60), kind: z.enum(["function", "content", "bug", "question", "other"]), roles: z.array(z.string().trim().min(1).max(50)).max(20).optional() })).min(1).max(20),
     features: z.object({
-      scopePicker: z.boolean(), elementPicker: z.boolean(), voice: z.boolean(), attachments: z.boolean(),
-      planApproval: z.boolean(), successCriteria: z.boolean(), screenshot: z.enum(["off", "optional", "default"]),
+      ...widgetFeatureShape,
+      planApproval: z.boolean(), successCriteria: z.boolean(),
       models: z.array(z.object({ id: z.string().min(1).max(60), label: z.string().min(1).max(40) })).max(10),
-      textSelection: z.boolean(),
       requireApproval: z.boolean(),
       followUp: z
         .object({ enabled: z.boolean(), remindDays: z.number().int().min(3).max(90), closeDays: z.number().int().min(10).max(365).nullable() })
@@ -59,7 +59,6 @@ const patch = z
       // Bộ chọn CSS (widget dùng trong try/catch, không chèn vào HTML). Chặn ký tự điều khiển và ngoặc nhọn cho chắc.
       selectionScope: z.string().max(200).regex(/^[^<>\p{Cc}]*$/u, "Bộ chọn CSS không hợp lệ"),
       selectionRoles: z.array(z.string().trim().min(1).max(50)).max(20),
-      hidePaths: z.array(z.string().max(100).regex(/^\/[^\s<>"'`\\]*$/u, "Mỗi đường dẫn phải bắt đầu bằng “/”, không có khoảng trắng")).max(30),
     }).partial(),
     theme: z.unknown(),
     webhookUrl: z.string().url().nullable(),

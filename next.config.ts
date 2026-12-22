@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Trang xem trước widget (tĩnh, không có dữ liệu): bảng điều khiển nhúng nó trong khung, chỉ cùng nguồn.
+        source: "/widget-preview.html",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
+      {
         // Thư viện chụp trang nạp theo yêu cầu (import()) từ trang của ứng dụng khác nên cũng cần CORS mở.
         source: "/vendor/:path*",
         headers: [

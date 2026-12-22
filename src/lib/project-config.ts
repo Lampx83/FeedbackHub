@@ -3,9 +3,10 @@ import { DEFAULT_FOLLOW_UP, type FollowUp } from "./followup";
 import { DEFAULT_TYPES, type TypeDef } from "./status";
 import { parseResearch, publicResearch } from "./research";
 import { parseTheme } from "./theme";
+import { DEFAULT_WIDGET_FEATURES, type WidgetFeatures } from "./widget-config";
 import { DEFAULT_WORKER, type WorkerSettings } from "./worker-settings";
 
-export type Features = {
+export type Features = WidgetFeatures & {
   scopePicker: boolean;
   elementPicker: boolean;
   voice: boolean;
@@ -51,6 +52,7 @@ export function workerSettings(p: Pick<Project, "features">): WorkerSettings {
 }
 
 export const DEFAULT_FEATURES: Features = {
+  ...DEFAULT_WIDGET_FEATURES,
   scopePicker: true,
   elementPicker: true,
   voice: true,

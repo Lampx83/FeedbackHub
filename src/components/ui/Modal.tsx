@@ -62,12 +62,12 @@ type ModalProps = {
   description?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   /** Không đóng khi bấm nền — dùng cho hộp thoại chứa dữ liệu chỉ hiện một lần. */
   persistent?: boolean;
 };
 
-const SIZES = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl" } as const;
+const SIZES = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-6xl" } as const;
 
 /** Hộp thoại dùng chung cho thêm/sửa — trang danh sách là chủ đạo, không đặt form thường trực. */
 export function Modal({ open, onClose, title, description, children, footer, size = "md", persistent }: ModalProps) {
