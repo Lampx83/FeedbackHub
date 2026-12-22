@@ -1510,8 +1510,9 @@
         }
         // Báo "chưa đúng" rồi được làm lại xong thì hỏi lại; không thì người gửi không còn cách nào nghiệm thu lần hai.
         var redone = item.userVerdict === "rejected" && item.liveAt && item.userVerdictAt && Date.parse(item.liveAt) > Date.parse(item.userVerdictAt);
-        // liveAt trống = hub tạm đóng vì chờ lâu, chưa có gì "đã lên" để nghiệm thu.
-        if (st === "done" && item.liveAt && (!item.userVerdict || redone)) {
+        // Hub tạm đóng vì chờ lâu (ghi chú CLOSE_NOTE ở src/lib/followup.ts): chưa có gì "đã lên" để nghiệm thu.
+        var autoClosed = !item.liveAt && /^Tạm đóng vì/.test(item.adminNote || "");
+        if (st === "done" && !autoClosed && (!item.userVerdict || redone)) {
           D.dyn.appendChild(h("div", { class: "okbox" }, [
             h("div", { style: "font-weight:600", text: t("verdict_q") }),
             h("div", { class: "row" }, [

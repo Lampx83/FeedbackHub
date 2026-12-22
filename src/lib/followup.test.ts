@@ -1,7 +1,8 @@
 /** Kiểm thử quy tắc nhắc / tạm đóng: `npm run test:unit`. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAutoClosed, planFollowUp, remindText, type FollowUpInput } from "./followup";
+import fs from "node:fs";
+import { CLOSE_NOTE, isAutoClosed, planFollowUp, remindText, type FollowUpInput } from "./followup";
 
 const NOW = new Date("2026-12-22T00:00:00Z");
 const ago = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
@@ -52,4 +53,9 @@ test("nhận ra góp ý do hub tạm đóng", () => {
   const close = { kind: "followup", detail: { step: "close" } };
   assert.ok(isAutoClosed("done", close));
   assert.ok(!isAutoClosed("pending", close) && !isAutoClosed("done", { kind: "status", detail: null }) && !isAutoClosed("done", null));
+});
+
+test("widget nhận ra ghi chú tạm đóng (không hỏi nghiệm thu)", () => {
+  const re = /autoClosed = !item\.liveAt && \/(.+?)\/\.test/.exec(fs.readFileSync("public/widget.js", "utf8"));
+  assert.ok(re && new RegExp(re[1]).test(CLOSE_NOTE));
 });

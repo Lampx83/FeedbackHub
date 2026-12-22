@@ -54,6 +54,7 @@ export const remindText = (p: Pick<FollowUpPlan, "closeInDays">) =>
     p.closeInDays === null ? "" : ` Nếu chưa nhận được phản hồi, khoảng ${p.closeInDays} ngày nữa tôi sẽ tạm đóng góp ý; bạn vẫn mở lại được bằng cách nhắn vào đây.`
   }`;
 export const CLOSE_TEXT = "Tôi tạm đóng góp ý này vì chưa nhận được phản hồi của bạn. Nếu vẫn cần xử lý, bạn nhắn vào đây, góp ý sẽ tự mở lại.";
+/** public/widget.js nhận ra góp ý tạm đóng nhờ phần đầu "Tạm đóng vì": đổi chữ ở đây thì đổi cả bên đó. */
 export const CLOSE_NOTE = "Tạm đóng vì chưa nhận được phản hồi của người gửi.";
 
 /** Góp ý đang đóng là do hub tạm đóng (chứ không phải đã làm xong)? `events` mới nhất trước. */
