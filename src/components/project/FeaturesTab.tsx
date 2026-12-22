@@ -302,7 +302,7 @@ function ModelForm({ taken, atLimit, onClose, onSubmit }: { taken: string[]; atL
         <Field label="Nhãn hiển thị" hint="Tên người gửi thấy, ví dụ “Nhanh và rẻ”.">
           <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} />
         </Field>
-        <Field label="Mã mô hình" error={dup ? "Mã này đã có." : null} hint="Mã worker dùng để chọn mô hình, ví dụ claude-sonnet-4-5.">
+        <Field label="Mã mô hình" error={dup ? "Mã này đã có." : null} hint="Mã worker dùng để chọn mô hình, ví dụ claude-opus-5-6. Mã phải có trong allowedModels của worker, nếu không worker dùng mô hình mặc định.">
           <Input value={id} onChange={(e) => setId(e.target.value)} className="font-mono" maxLength={60} />
         </Field>
         {error ? <Alert tone="error">{error}</Alert> : null}

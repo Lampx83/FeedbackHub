@@ -25,7 +25,7 @@
     "envFile": "~/.hub-worker.env",
     "requireAnyEnv": ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]
   },
-  "allowedModels": ["claude-opus-5-5", "claude-sonnet-5"],
+  "allowedModels": ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5"],
   "providers": { "glm": "~/.hub-worker-glm.env" },
 
   "allowedPaths": ["src/", "prisma/", "scripts/", "docs/", "public/", "package.json", "package-lock.json", "CLAUDE.md", "AGENTS.md"],

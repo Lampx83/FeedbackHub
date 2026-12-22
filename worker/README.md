@@ -59,7 +59,7 @@ Xem `worker.config.example.json`. Đường dẫn tương đối tính từ thư
 | `backup` | lệnh sao lưu trước triển khai; thoát ≠ 0 → không deploy. (Không khai thì deploy KHÔNG có sao lưu và nhật ký cảnh báo.) |
 | `verify` | xem trên |
 | `agent` | `{ cmd:"claude", args?, modelArgs?, timeoutSec:2400, budgetUsd:10, envFile?, requireAnyEnv? }`. Mặc định chạy `claude -p <prompt> --permission-mode bypassPermissions --output-format json --max-budget-usd N`. `args` thay được hoàn toàn (placeholder `{prompt}`, `{promptFile}`, `{budget}`, `{model}`). |
-| `allowedModels` | mô hình được phép truyền `--model` |
+| `allowedModels` | mô hình được phép truyền `--model`, ví dụ `["claude-opus-5-6", "claude-sonnet-5"]`. Để trống hoặc thiếu mã nào thì góp ý chọn mã đó vẫn chạy bằng mô hình mặc định của CLI (chỉ ghi vào log), nên mô hình thêm ở dự án phải thêm cả ở đây |
 | `providers` | `{ "glm": "~/.hub-worker-glm.env" }` hoặc `{ "glm": { "envFile": "…", "cmd": "…", "args": […] } }` |
 | `allowedPaths` | tiền tố tệp agent được phép đụng; ngoài ra → `scopeViolation` |
 | `protectedPaths` | tệp bí mật: bị sửa thì khôi phục / không giao |
