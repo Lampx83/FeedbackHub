@@ -26,7 +26,7 @@ Lệnh: `get <id>` · `attachment <id> <aid> -o <tệp>` · `msg <id> [--kind pr
 4. PHÂN LOẠI:
    - Rõ và khả thi → làm (bước 5).
    - Mơ hồ → `transition {{feedbackId}} awaiting_user --note "…" --message "<câu hỏi CỤ THỂ>"` (đưa 2–3 lựa chọn nếu được; đừng hỏi vu vơ "bạn muốn gì?"), rồi kết thúc.
-   - Trùng với góp ý khác / ngoài phạm vi / không nên làm → `rejected` kèm `--note` lý do tử tế.
+   - Trùng với góp ý khác (mục "Góp ý tương tự" cuối lệnh `get` gợi ý, nhưng phải tự đọc lại cho chắc) / ngoài phạm vi / không nên làm → `rejected` kèm `--note` lý do tử tế.
    - Chạm RANH GIỚI dưới đây → DỪNG, đặt `awaiting_user` và nêu rõ lý do.
 5. HIỆN THỰC HOÁ: diff nhỏ nhất, đúng phong cách sẵn có của kho mã, không phá tính năng đang chạy. Dữ liệu/cấu hình cần lưu thì theo cách kho mã đang làm, đừng hardcode.
    - Phạm vi tệp được phép sửa: {{allowedPaths}}. Đụng ra ngoài sẽ bị ghi nhận là vi phạm phạm vi.

@@ -53,8 +53,8 @@ export async function GET(req: Request) {
   const inIds = Prisma.join(ids);
   const notQ = { kind: { not: "question" } } as const;
   const [createdRows, doneRows, statusG, kindG, openByProject, bugsByProject, newByProject, lastByProject, createdPrev, resolve, attention, recent] = await Promise.all([
-    prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "createdAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND kind <> 'question' AND "createdAt" >= ${since} GROUP BY 1`,
-    prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "liveAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND kind <> 'question' AND status = 'done' AND "liveAt" >= ${since} GROUP BY 1`,
+    prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "createdAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND "deletedAt" IS NULL AND kind <> 'question' AND "createdAt" >= ${since} GROUP BY 1`,
+    prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "liveAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND "deletedAt" IS NULL AND kind <> 'question' AND status = 'done' AND "liveAt" >= ${since} GROUP BY 1`,
     prisma.feedback.groupBy({ by: ["status"], where: { projectId: { in: ids }, ...notQ }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["kind"], where: { projectId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, ...notQ, status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }),
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, ...notQ, createdAt: { gte: since } }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids } }, _max: { createdAt: true } }),
     prisma.feedback.count({ where: { projectId: { in: ids }, ...notQ, createdAt: { gte: prevSince, lt: since } } }),
-    prisma.$queryRaw<{ avg: number | null }[]>`SELECT avg(extract(epoch FROM ("liveAt" - "createdAt")))::float AS avg FROM "Feedback" WHERE "projectId" IN (${inIds}) AND kind <> 'question' AND status = 'done' AND "liveAt" >= ${since} AND "liveAt" IS NOT NULL`,
+    prisma.$queryRaw<{ avg: number | null }[]>`SELECT avg(extract(epoch FROM ("liveAt" - "createdAt")))::float AS avg FROM "Feedback" WHERE "projectId" IN (${inIds}) AND "deletedAt" IS NULL AND kind <> 'question' AND status = 'done' AND "liveAt" >= ${since} AND "liveAt" IS NOT NULL`,
     prisma.feedback.findMany({
       where: { projectId: { in: ids }, ...notQ, status: { in: ["pending", "reviewing"] } },
       orderBy: { createdAt: "asc" },

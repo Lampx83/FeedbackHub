@@ -735,6 +735,17 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     }
   }
 
+  // Dựng thử có thể kéo dài cả chục phút: người gửi bấm Dừng, quản trị từ chối hoặc bỏ duyệt trong lúc đó thì KHÔNG được giao.
+  // Không đọc được góp ý (mất quyền, hub ngắt) cũng coi là không được phép.
+  const cur = await getFeedback(id).catch(() => null);
+  if (!cur || cur.stopRequestedAt || (fb && cur.status !== fb.status)) {
+    const br = preserve(id, "-khong-giao", newSha);
+    restoreBase(base, prev);
+    log(`${id}: KHÔNG giao vì ${!cur ? "không đọc lại được góp ý" : cur.stopRequestedAt ? "người gửi đã bấm Dừng" : `trạng thái đã đổi sang ${cur.status}`}. Mã giữ ở nhánh ${br}.`);
+    if (cur?.stopRequestedAt) await finalizeStop(id);
+    return 0;
+  }
+
   // ── Giao qua nhánh chờ duyệt ──
   if (level === "branch") {
     const verify = await verifyClaim(expected, { allowCmd: false });

@@ -1,5 +1,6 @@
 import { authenticateUser, canSubmit, isProjectAdmin } from "@/lib/auth-user";
 import { preflight, withCors } from "@/lib/cors";
+import { wasAutoClosed } from "@/lib/followup-db";
 import { addMessage, canSeeFeedback, forEndUser, transition } from "@/lib/feedback";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -110,7 +111,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
     Boolean(message) && fb.status === "awaiting_user" && (v.status ?? "awaiting_user") === "awaiting_user";
   // Hỏi tiếp trong một cuộc hỏi đáp: luôn đặt lại hàng đợi, không thì bộ trả lời không nhận.
   const followUpQuestion = Boolean(message) && fb.kind === "question" && fb.status !== "pending" && fb.status !== "reviewing";
-  const next = reopens || planApproved || answeredWhileWaiting || followUpQuestion ? "pending" : (v.status ?? null);
+  // Hub từng tạm đóng vì chờ lâu: người gửi nhắn lại thì mở lại, đúng như đã hứa trong tin tạm đóng.
+  const wakesClosed = Boolean(message) && !v.status && fb.reporterId === user.uid && (await wasAutoClosed(fb));
+  const next = reopens || planApproved || answeredWhileWaiting || followUpQuestion || wakesClosed ? "pending" : (v.status ?? null);
 
   const role = admin && fb.reporterId !== user.uid ? "admin" : "user";
   if (next) {

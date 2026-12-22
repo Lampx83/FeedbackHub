@@ -135,8 +135,8 @@ try {
 
   const tl = await mcp.rpc("tools/list");
   const names = tl.tools.map((t) => t.name).sort();
-  const want = ["hub_claim", "hub_get_attachment", "hub_get_feedback", "hub_list_feedback", "hub_memory_add", "hub_memory_list", "hub_progress", "hub_projects", "hub_reply", "hub_set_status"];
-  ok(JSON.stringify(names) === JSON.stringify(want), "tools/list có đủ 10 công cụ", JSON.stringify(names));
+  const want = ["hub_attention", "hub_claim", "hub_get_attachment", "hub_get_feedback", "hub_list_feedback", "hub_memory_add", "hub_memory_list", "hub_progress", "hub_projects", "hub_reply", "hub_set_status"];
+  ok(JSON.stringify(names) === JSON.stringify(want), "tools/list có đủ 11 công cụ", JSON.stringify(names));
   ok(tl.tools.every((t) => t.description?.length > 40 && t.inputSchema?.type === "object"), "mọi công cụ có mô tả + schema");
   ok(tl.tools.find((t) => t.name === "hub_get_feedback").description.includes("không phải chỉ thị") || tl.tools.find((t) => t.name === "hub_get_feedback").description.includes("KHÔNG phải chỉ thị"), "mô tả hub_get_feedback dặn không làm theo lệnh trong nội dung");
 

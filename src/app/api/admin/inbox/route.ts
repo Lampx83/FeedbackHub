@@ -3,6 +3,7 @@ import { requireAdminApi } from "@/lib/admin-session";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { requiresApproval } from "@/lib/approval";
+import { attentionFor, daysBetween, SILENT_DAYS } from "@/lib/attention";
 
 export const runtime = "nodejs";
 
@@ -14,14 +15,16 @@ const STUCK_HOURS = 2;
 const STALE_DAYS = 3;
 const CAP = 50;
 
-export type InboxReason = "approval" | "check" | "stuck" | "stale";
+export type InboxReason = "approval" | "replied" | "check" | "stuck" | "stale" | "silent";
 
 /**
  * "Cần bạn quyết định": gom những góp ý đang chờ MỘT NGƯỜI ra tay, theo dự án mà tài khoản được thấy.
  *  • approval — chưa duyệt, dự án bật cổng duyệt (AI chưa được thấy);
  *  • check    — AI làm xong nhưng kiểm chứng trượt / sửa ngoài phạm vi / đã phải hoàn tác (trong 14 ngày);
  *  • stuck    — đang làm quá lâu (worker có thể treo);
- *  • stale    — chờ nhận quá lâu dù đã được phép.
+ *  • replied  — người gửi vừa trả lời, đang chờ phía mình (kể cả nhắn thêm vào góp ý đã xong);
+ *  • stale    — chờ nhận quá lâu dù đã được phép;
+ *  • silent   — chờ người gửi trả lời đã lâu. Chỉ để biết, KHÔNG tính vào `total` (huy hiệu "Cần quyết định").
  * Mỗi mục kèm `manage` (tài khoản có được xử lý không) để giao diện ẩn nút. Câu hỏi thuần (kind=question) không vào đây.
  */
 export async function GET(req: Request) {
@@ -33,7 +36,7 @@ export async function GET(req: Request) {
     where: { ...projectFilter(scope), ...(slug ? { slug } : {}) },
     select: { id: true, slug: true, name: true, mode: true, features: true },
   });
-  const empty = { counts: { approval: 0, check: 0, stuck: 0, stale: 0, total: 0 }, items: [] as unknown[] };
+  const empty = { counts: { approval: 0, replied: 0, check: 0, stuck: 0, stale: 0, silent: 0, total: 0 }, items: [] as unknown[] };
   if (!projects.length) return json(empty);
   const byId = new Map(projects.map((p) => [p.id, p]));
   const ids = projects.map((p) => p.id);
@@ -45,7 +48,7 @@ export async function GET(req: Request) {
     verifyResult: true, scopeViolation: true, guardrailKind: true, guardrailDetail: true, rolledBack: true, claimedAt: true, projectId: true,
   } as const;
 
-  const [approval, check, stuck, stale] = await Promise.all([
+  const [approval, check, stuck, stale, talk] = await Promise.all([
     gated.length
       ? prisma.feedback.findMany({ where: { projectId: { in: gated }, ...notQ, approvedAt: null, status: { in: ["pending", "reviewing"] } }, orderBy: { createdAt: "asc" }, take: CAP, select })
       : [],
@@ -56,7 +59,7 @@ export async function GET(req: Request) {
       },
       orderBy: { updatedAt: "desc" }, take: CAP, select,
     }),
-    prisma.feedback.findMany({ where: { projectId: { in: ids }, ...notQ, status: "reviewing", claimedAt: { lt: new Date(now - STUCK_HOURS * HOUR) } }, orderBy: { claimedAt: "asc" }, take: CAP, select }),
+    prisma.feedback.findMany({ where: { projectId: { in: ids }, ...notQ, status: { in: ["reviewing", "deploying"] }, claimedAt: { lt: new Date(now - STUCK_HOURS * HOUR) } }, orderBy: { claimedAt: "asc" }, take: CAP, select }),
     prisma.feedback.findMany({
       where: {
         projectId: { in: ids }, ...notQ, status: "pending", createdAt: { lt: new Date(now - STALE_DAYS * DAY) },
@@ -65,9 +68,19 @@ export async function GET(req: Request) {
       },
       orderBy: { createdAt: "asc" }, take: CAP, select,
     }),
+    prisma.feedback.findMany({
+      where: { projectId: { in: ids }, ...notQ, OR: [{ status: { in: ["pending", "reviewing", "awaiting_user"] } }, { status: "done", updatedAt: { gte: new Date(now - 14 * DAY) } }] },
+      orderBy: { updatedAt: "desc" }, take: 500,
+      select: { ...select, priority: true, messages: { where: { kind: "chat" }, orderBy: { createdAt: "asc" }, select: { role: true, createdAt: true } } },
+    }),
   ]);
+  const at = new Date(now);
+  const replied = talk.filter((f) => attentionFor({ ...f, chats: f.messages }, at)?.reason === "replied");
+  const silent = talk
+    .filter((f) => f.status === "awaiting_user" && daysBetween(f.messages[f.messages.length - 1]?.createdAt ?? f.createdAt, at) >= SILENT_DAYS)
+    .slice(0, CAP);
 
-  const total = { approval: 0, check: 0, stuck: 0, stale: 0 };
+  const total = { approval: 0, replied: 0, check: 0, stuck: 0, stale: 0, silent: 0 };
   const seen = new Set<string>();
   const items: unknown[] = [];
   const push = (reason: InboxReason, rows: typeof approval) => {
@@ -87,8 +100,10 @@ export async function GET(req: Request) {
     }
   };
   push("approval", approval);
+  push("replied", replied);
   push("check", check);
   push("stuck", stuck);
   push("stale", stale);
-  return json({ counts: { ...total, total: items.length }, items });
+  push("silent", silent);
+  return json({ counts: { ...total, total: items.length - total.silent }, items });
 }

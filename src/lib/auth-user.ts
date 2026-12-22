@@ -1,5 +1,6 @@
 import type { Project } from "@prisma/client";
 import { SignJWT, decodeJwt, jwtVerify } from "jose";
+import { withCors } from "./cors";
 import { decrypt } from "./crypto";
 import { fail } from "./http";
 import { prisma } from "./prisma";
@@ -53,6 +54,8 @@ export async function authenticateUser(req: Request, audience: string = TOKEN_AU
     if (!slug) return { ok: false, response: fail(401, "Token thiếu claim prj (mã dự án)") };
     const project = await prisma.project.findUnique({ where: { slug } });
     if (!project) return { ok: false, response: fail(401, "Dự án không tồn tại") };
+    // Kèm CORS ở phản hồi lỗi: thiếu nó trình duyệt giấu mã 401, widget tưởng "lỗi mạng" và không xin token mới.
+    const deny = (error: string) => ({ ok: false as const, response: withCors(req, project.allowedOrigins, fail(401, error)) });
     try {
       const secret = new TextEncoder().encode(decrypt(project.signingSecretEnc));
       const { payload } = await jwtVerify(token, secret, {
@@ -60,13 +63,13 @@ export async function authenticateUser(req: Request, audience: string = TOKEN_AU
         audience,
         clockTolerance: 30,
       });
-      if (!payload.exp) return { ok: false, response: fail(401, "Token phải có thời hạn (exp)") };
+      if (!payload.exp) return deny("Token phải có thời hạn (exp)");
       if (payload.exp - Math.floor(Date.now() / 1000) > 24 * 3600) {
-        return { ok: false, response: fail(401, "Token sống quá lâu (tối đa 24 giờ)") };
+        return deny("Token sống quá lâu (tối đa 24 giờ)");
       }
       const uid = typeof payload.uid === "string" ? payload.uid : "";
       const name = typeof payload.name === "string" ? payload.name : "";
-      if (!uid || !name) return { ok: false, response: fail(401, "Token thiếu uid hoặc name") };
+      if (!uid || !name) return deny("Token thiếu uid hoặc name");
       // Chỉ token do ứng dụng chủ ký mới là bằng chứng "widget đã tích hợp"; token liên kết đi từ trang /notify của chính hub (Origin = hub).
       if (audience === TOKEN_AUDIENCE) touchWidget(project, req);
       return {
@@ -80,7 +83,7 @@ export async function authenticateUser(req: Request, audience: string = TOKEN_AU
         },
       };
     } catch {
-      return { ok: false, response: fail(401, "Chữ ký token không hợp lệ hoặc đã hết hạn") };
+      return deny("Chữ ký token không hợp lệ hoặc đã hết hạn");
     }
   }
 

@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const g = await machineFeedback(req, id);
   if (!g.ok) return g.response;
   const holder = `${g.auth.key.label}`.slice(0, 80);
-  if (g.auth.scope === "worker" && g.project.mode !== "execute") {
+  if (g.auth.scope === "worker" && g.fb.kind !== "question" && g.project.mode !== "execute") {
     return fail(409, "Dự án đang ở chế độ thu nhận — worker không được nhận việc");
   }
   if (g.fb.status === "reviewing" && g.fb.claimedBy === holder) return json({ ok: true, resumed: true });

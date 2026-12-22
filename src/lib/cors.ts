@@ -37,7 +37,8 @@ export function withCors<T extends Response>(req: Request, allowed: string[], re
 /** Trả lời OPTIONS: preflight không mang token nên chỉ biết Origin, kiểm trên mọi dự án. */
 export async function preflight(req: Request): Promise<Response> {
   const origin = req.headers.get("origin");
-  const ok = !!origin && (await allOrigins()).has(origin);
+  const all = origin ? await allOrigins() : null;
+  const ok = !!all && (all.has(origin!) || all.has("*"));
   const res = new Response(null, { status: 204, headers: HEADERS });
   if (ok) res.headers.set("Access-Control-Allow-Origin", origin!);
   return res;

@@ -76,7 +76,7 @@ const wrap = (s) => {
 // Trường một dòng do người dùng điều khiển (tên, đường dẫn, mã…): in dạng chuỗi JSON để không chèn được xuống dòng/đề mục giả.
 const jstr = (s) => JSON.stringify(String(s ?? ""));
 
-function render({ feedback: fb, project }) {
+function render({ feedback: fb, project, similar = [] }) {
   const L = [`# Góp ý ${fb.id}`];
   L.push(`Dự án: ${project?.slug} · trạng thái: ${fb.status} · loại: ${fb.kind}${fb.type ? `/${fb.type}` : ""} · gửi bởi ${jstr(fb.reporterName)}${fb.reporterRole ? ` (${jstr(fb.reporterRole)})` : ""} lúc ${ts(fb.createdAt)}`);
   if (fb.stopRequestedAt) L.push(`!! Người gửi đã bấm DỪNG lúc ${ts(fb.stopRequestedAt)} — dừng làm.`);
@@ -98,6 +98,10 @@ function render({ feedback: fb, project }) {
   for (const m of fb.messages || []) {
     L.push(`[${ts(m.createdAt)}] ${m.role}${m.authorName ? ` · ${jstr(m.authorName)}` : ""}${m.kind !== "chat" ? ` (${m.kind})` : ""}:`);
     L.push(m.role === "user" ? wrap(m.body) : m.body);
+  }
+  if (similar.length) {
+    L.push("## Góp ý tương tự cùng dự án (hub so chữ, có thể không liên quan)");
+    for (const s of similar) L.push(`- ${s.id} · ${s.status} · ${jstr(s.title)}${s.lastReply ? `\n  trả lời gần nhất: ${jstr(s.lastReply)}` : ""}`);
   }
   return L.join("\n");
 }

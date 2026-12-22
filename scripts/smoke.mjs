@@ -39,6 +39,8 @@ async function call(method, path, { token, key, body, cookie, headers = {} } = {
   return { status: res.status, data, res };
 }
 
+const msgsOf0 = async (fid) => (await call("GET", `/api/v1/machine/feedback/${fid}`, { key: opKey })).data.feedback.messages;
+let opKey;
 const mint = async (secret, uid, name, role, ttl = "10m") =>
   new SignJWT({ prj: slug, uid, name, role })
     .setProtectedHeader({ alg: "HS256" })
@@ -100,6 +102,7 @@ try {
 
   const wk = await call("POST", `/api/admin/projects/${slug}/keys`, { cookie, body: { label: "worker-smoke" } });
   const op = await call("POST", "/api/admin/keys", { cookie, body: { label: "operator-smoke" } });
+  opKey = op.data.key;
   ok(wk.data.key?.startsWith("fhk_w_") && op.data.key?.startsWith("fhk_o_"), "cấp khoá worker và operator");
 
   // ── người dùng cuối ───────────────────────────────────────────────────────
@@ -582,6 +585,7 @@ try {
       const gd = await good.json();
       ok(good.status === 200 && gd.ok === true && typeof gd.sent === "number" && !JSON.stringify(gd).includes(cronKey), "tin tóm tắt: khoá cron đúng chạy được, không lộ khoá");
     }
+    ok([401, 404].includes((await call("POST", "/api/cron/followup", { cookie })).status), "tự nhắc: phiên quản trị không thay được khoá cron");
     const mf = await fetch(`${HUB}/manifest.webmanifest`);
     const mj = await mf.json().catch(() => ({}));
     ok(mf.status === 200 && mj.display === "standalone" && Array.isArray(mj.icons) && mj.icons.length >= 2, "PWA: manifest công khai, mở như ứng dụng, có biểu tượng");
@@ -693,6 +697,68 @@ try {
   await call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { webhookUrl: null } });
   const big = await fetch(HUB + "/api/v1/feedback", { method: "POST", headers: { Authorization: `Bearer ${staff}`, "Content-Type": "application/json" }, body: JSON.stringify({ title: "x".repeat(4), body: "y".repeat(3 * 1024 * 1024) }) });
   ok(big.status === 413 || big.status === 400, "thân yêu cầu quá lớn bị từ chối", String(big.status));
+
+  // ── chủ động: việc cần xem, góp ý tương tự, tự nhắc người gửi ───────────────────────────────
+  {
+  const setF = (features) => call("PATCH", `/api/admin/projects/${slug}`, { cookie, body: { features } });
+  ok((await setF({ followUp: { enabled: true, remindDays: 7, closeDays: 10 } })).status === 400, "tự nhắc: ngày đóng quá sát ngày nhắc bị từ chối");
+  ok((await setF({ followUp: { enabled: true, remindDays: 7, closeDays: 21 } })).status === 200, "tự nhắc: bật ở dự án");
+  ok(!JSON.stringify((await call("GET", `/api/v1/config?project=${slug}`)).data).includes("followUp"), "tự nhắc: cấu hình không lộ ra widget");
+  const day = (n) => new Date(Date.now() - n * 86400000).toISOString();
+  const oldId = `smk-${tag}-fu`;
+  const old = {
+    id: oldId, title: "Không tải được tệp bài tập tuần bảy", body: "Bấm tải tệp bài tập tuần bảy thì báo lỗi", kind: "function", status: "awaiting_user", source: "widget",
+    reporterId: "u-staff", reporterName: "Nguyễn Văn A", createdAt: day(12), updatedAt: day(10),
+    messages: [{ role: "ai", authorName: "AI Agent", body: "Bạn dùng trình duyệt nào?", createdAt: day(10) }],
+    events: [{ kind: "status", fromStatus: "reviewing", toStatus: "awaiting_user", actor: "ai", createdAt: day(10) }],
+  };
+  const imp = () => call("POST", `/api/v1/machine/import?project=${slug}`, { key: op.data.key, body: { items: [old] } });
+  ok((await imp()).data.created === 1, "nhập một góp ý im lặng 10 ngày");
+  const box = async () => (await call("GET", `/api/admin/inbox?project=${slug}`, { cookie })).data;
+  const b1 = await box();
+  ok(b1.items.find((i) => i.id === oldId)?.reason === "silent" && b1.counts.total === b1.items.length - b1.counts.silent, "cần quyết định: người gửi im lâu nằm ở nhóm riêng, không tính vào huy hiệu");
+  const cron = process.env.HUB_CRON_SECRET;
+  if (cron) {
+    const fu = async (dry) => (await call("POST", `/api/cron/followup${dry ? "?dry=1" : ""}`, { key: cron })).data.results?.find((r) => r.project === slug);
+    ok((await fu(true))?.items.some((i) => i.id === oldId && i.step === "remind") && (await msgsOf0(oldId)).length === 1, "tự nhắc: chạy thử chỉ liệt kê, không gửi gì");
+    await fu(false);
+    const m1 = await msgsOf0(oldId);
+    ok(m1.length === 2 && m1[1].authorName === "AI Agent" && /^Tôi nhắc lại/.test(m1[1].body), "tự nhắc: gửi một lời nhắc, tên AI Agent, xưng tôi", JSON.stringify(m1));
+    await fu(false);
+    ok((await msgsOf0(oldId)).length === 2, "tự nhắc: chạy lại không nhắc lần hai");
+  }
+  ok((await call("PATCH", `/api/v1/feedback/${oldId}`, { token: staff, body: { message: "Tôi dùng Chrome" } })).status === 200, "người gửi trả lời lời nhắc");
+  ok((await box()).items.find((i) => i.id === oldId)?.reason === "replied", "cần quyết định: người gửi vừa trả lời");
+  const att = await call("GET", "/api/v1/machine/attention", { key: W2 });
+  ok(att.data.items?.some((i) => i.id === oldId && i.reason === "replied" && i.project === slug) && att.data.items.every((i) => i.project === slug), "việc nên làm trước: khoá worker chỉ thấy dự án của mình");
+  ok((await call("GET", "/api/v1/machine/attention")).status === 401, "việc nên làm trước: cần khoá máy");
+  const tw = (await call("POST", "/api/v1/feedback", { token: admin, body: { title: "Lỗi không tải được tệp bài tập tuần bảy", body: "Tải tệp bài tập tuần bảy báo lỗi", kind: "bug" } })).data.feedback.id;
+  const sim = await call("GET", `/api/v1/machine/feedback/${tw}`, { key: W2 });
+  ok(sim.data.similar?.some((x) => x.id === oldId), "góp ý tương tự: khoá máy thấy khi đọc chi tiết", JSON.stringify(sim.data.similar));
+  ok((await call("GET", `/api/admin/feedback/${tw}/similar`, { cookie })).data.items?.some((x) => x.id === oldId), "góp ý tương tự: bảng quản trị");
+  ok((await call("GET", `/api/admin/feedback/${tw}/similar`, { cookie: O.cookie })).status === 404, "góp ý tương tự: quản trị dự án khác không xem được");
+  ok(!JSON.stringify((await call("GET", `/api/v1/feedback/${tw}`, { token: admin })).data).includes(oldId), "góp ý tương tự: không lộ cho người gửi");
+
+  // ── các lỗi rà soát tháng 12/2026 ─────────────────────────────────────────────────────────
+  ok((await call("POST", `/api/v1/machine/feedback/${oldId}/messages`, { key: op.data.key, body: { role: "user", body: "giả người gửi" } })).status === 400, "máy không viết được tin thay người gửi");
+  const stale = await call("GET", "/api/v1/feedback", { token: await mint(secret, "u-staff", "A", "STAFF", "-5m"), headers: { Origin: "http://app.test" } });
+  ok(stale.status === 401 && stale.res.headers.get("access-control-allow-origin") === "http://app.test", "token hết hạn: 401 đọc được từ trình duyệt (có CORS)");
+  await call("DELETE", `/api/admin/feedback/${oldId}`, { cookie });
+  const again = await imp();
+  ok(again.status === 200 && again.data.skipped === 1, "nhập lại góp ý đang ở thùng rác: bỏ qua, không lỗi 500", JSON.stringify(again.data));
+  // Người lập yêu cầu trên bảng điều khiển duyệt được kế hoạch; token (AI) và người khác thì không.
+  await setF({ planApproval: true });
+  const plan = (await call("POST", "/api/admin/feedback", { cookie, body: { project: slug, title: "Yêu cầu có kế hoạch", desired: "Đổi nhãn nút Lưu thành Ghi lại", criteria: "Nút hiện chữ Ghi lại", requirePlan: true } })).data.feedback.id;
+  await call("POST", `/api/v1/machine/feedback/${plan}/claim`, { key: op.data.key });
+  await call("POST", `/api/v1/machine/feedback/${plan}/transition`, { key: op.data.key, body: { to: "awaiting_user", message: { body: "Kế hoạch: đổi nhãn ở một tệp." } } });
+  const pt = await call("POST", "/api/admin/me/tokens", { cookie, body: { label: "smoke-plan", days: 1 } });
+  const approve = (o) => call("PATCH", `/api/admin/feedback/${plan}`, { ...o, body: { planApproval: "approved" } });
+  ok((await approve({ key: pt.data.token })).status === 403, "duyệt kế hoạch: token cá nhân (AI) bị từ chối");
+  await call("DELETE", `/api/admin/me/tokens/${pt.data.id}`, { cookie });
+  const pa = await approve({ cookie });
+  const pf = (await call("GET", `/api/admin/feedback/${plan}`, { cookie })).data.feedback;
+  ok(pa.status === 200 && pf.planApproval === "approved" && pf.status === "pending", "duyệt kế hoạch: chính người lập duyệt được, về hàng đợi", JSON.stringify(pa.data));
+  }
 
   // ── token quản trị cá nhân ────────────────────────────────────────────────
   const mkT = await call("POST", "/api/admin/me/tokens", { cookie, body: { label: "smoke-token", days: 7 } });

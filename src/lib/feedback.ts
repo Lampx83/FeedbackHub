@@ -156,7 +156,8 @@ export async function transition(
   project: Project,
   fb: Feedback,
   to: Status,
-  opts: { actor: Actor; fields?: MachineFields; message?: { role: string; kind?: string; authorName?: string; body: string } },
+  /** `autoClosed`: hub tạm đóng vì người gửi im lặng — không tính là đã lên thật và không báo "đã hoàn thành". */
+  opts: { actor: Actor; autoClosed?: boolean; fields?: MachineFields; message?: { role: string; kind?: string; authorName?: string; body: string } },
 ) {
   const f = opts.fields ?? {};
   const now = new Date();
@@ -164,7 +165,7 @@ export async function transition(
   const data: Prisma.FeedbackUpdateInput = {
     status: to,
     ...(to === "reviewing" && !fb.pickedAt ? { pickedAt: now } : {}),
-    ...(to === "done" ? { liveAt: now } : {}),
+    ...(to === "done" && !opts.autoClosed ? { liveAt: now } : {}),
     ...(to === "pending" || to === "awaiting_user" || to === "done" || to === "rejected"
       ? { claimedBy: null, claimedAt: null }
       : {}),
@@ -178,7 +179,8 @@ export async function transition(
     ...(f.codeDoneAt ? { codeDoneAt: f.codeDoneAt } : {}),
     ...(f.addCostUsd ? { costUsd: { increment: f.addCostUsd } } : {}),
     ...(f.addAgentRuns ? { agentRuns: { increment: f.addAgentRuns } } : {}),
-    ...(f.clearStop ? { stopRequestedAt: null } : {}),
+    // Cờ Dừng chỉ có nghĩa với lượt đang chạy. Để sót thì lần mở lại sau bị dừng ngay dù không ai bấm.
+    ...(f.clearStop || (to !== "reviewing" && to !== "deploying") ? { stopRequestedAt: null } : {}),
     ...(f.userVerdict ? { userVerdict: f.userVerdict, userVerdictAt: now } : {}),
     ...(f.planApproval ? { planApproval: f.planApproval } : {}),
     ...(f.aiModelRun !== undefined ? { aiModelRun: f.aiModelRun?.slice(0, 120) ?? null } : {}),
@@ -206,6 +208,9 @@ export async function transition(
   };
   const updated = await prisma.feedback.update({ where: { id: fb.id }, data });
   if (f.guardrail) notifyExternal(project, updated, "guardrail");
+  // Người gửi trả lời câu hỏi (góp ý về lại hàng đợi) hoặc báo chưa đúng ý: người phụ trách phải được báo như mọi tin nhắn khác.
+  const said = opts.message?.role === "user" && (opts.message.kind ?? "chat") === "chat" ? opts.message.body : f.userVerdict === "rejected" ? "Người gửi báo kết quả chưa đúng ý." : null;
+  if (said && fb.kind !== "question") notifyExternal(project, updated, "reply", said);
   if (fb.status !== to && (to === "awaiting_user" || to === "done" || to === "rejected")) {
     dispatchWebhook(project, "feedback.status", updated);
   }
@@ -213,7 +218,7 @@ export async function transition(
     dispatchWebhook(project, "feedback.reply", updated, opts.message);
   }
   // Người góp ý nhận thông báo đẩy khi góp ý của chính họ có trả lời mới / hoàn thành / không thực hiện (nền, lỗi bị nuốt).
-  notifyReporter(project, updated, { from: fb.status, to, message: opts.message });
+  notifyReporter(project, updated, { from: fb.status, to: opts.autoClosed ? null : to, message: opts.message });
   return updated;
 }
 
@@ -232,6 +237,9 @@ export async function addMessage(
   notifyReporter(project, updated, { from: updated.status, to: null, message: m });
   return msg;
 }
+
+/** Khoảng chờ trước mỗi lần gửi lại webhook. */
+const WEBHOOK_RETRY_MS = [5_000, 60_000];
 
 /**
  * Báo ứng dụng chủ (POST, ký HMAC-SHA256 bằng khoá dự án trong header X-Hub-Signature). Gửi nền,
@@ -265,7 +273,7 @@ export function dispatchWebhook(
           ? { message: { role: message.role, kind: message.kind ?? "chat", authorName: message.authorName ?? null, body: message.body } }
           : {}),
       });
-      const res = await fetch(project.webhookUrl!, {
+      const send = () => fetch(project.webhookUrl!, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -276,7 +284,18 @@ export function dispatchWebhook(
         redirect: "manual",
         signal: AbortSignal.timeout(8000),
       });
-      if (res.status >= 300) throw new Error(`HTTP ${res.status}`);
+      // Ứng dụng đang khởi động lại (không kết nối được, 502/503/504) thì thử lại. KHÔNG thử lại khi hết giờ hay lỗi khác:
+      // bên kia có thể đã nhận, gửi nữa là người dùng nhận trùng thông báo.
+      for (let attempt = 0; ; attempt++) {
+        const res = await send().catch((e: unknown) => e as Error);
+        const err = res instanceof Error ? res : res.status >= 300 ? new Error(`HTTP ${res.status}`) : null;
+        if (!err) break;
+        const refused = res instanceof Error && ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes((res.cause as { code?: string } | undefined)?.code ?? "");
+        const busy = !(res instanceof Error) && [502, 503, 504].includes(res.status);
+        const wait = WEBHOOK_RETRY_MS[attempt];
+        if (wait === undefined || !(refused || busy)) throw err;
+        await new Promise((r) => setTimeout(r, wait));
+      }
     } catch (e) {
       await prisma.event
         .create({ data: { feedbackId: fb.id, kind: "webhook_fail", actor: "system", detail: { event, error: String(e).slice(0, 300) } } })
@@ -290,7 +309,7 @@ export const canSeeFeedback = (fb: Feedback, project: Project, user: HubUser | n
 
 const INTERNAL_FIELDS = [
   "approvedBy", "claimedBy", "claimedAt", "costUsd", "agentRuns", "scopeViolation", "rolledBack", "guardrailKind", "guardrailDetail", "guardrailAt",
-  "reporterEmail", "stopRequestedAt", "priority",
+  "reporterEmail", "priority",
   // Nghiên cứu: người gửi không được biết mình ở nhánh nào (biết thì đổi hành vi, hỏng phép so sánh).
   "research", "aiModelRun", "agentVersion", "promptHash",
 ] as const;

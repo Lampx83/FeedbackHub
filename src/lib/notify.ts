@@ -99,7 +99,7 @@ export async function feedFor(projectIds: string[] | "all", limit = 20) {
   const since = new Date(Date.now() - 30 * 86_400_000);
   const [created, replies] = await Promise.all([
     prisma.feedback.findMany({ where: { ...where, kind: { not: "question" }, source: { not: "import" }, createdAt: { gte: since } }, orderBy: { createdAt: "desc" }, take: limit, select: { id: true, title: true, kind: true, reporterName: true, createdAt: true, project: { select: { slug: true, name: true } } } }),
-    prisma.message.findMany({ where: { role: "user", kind: "chat", createdAt: { gte: since }, feedback: where }, orderBy: { createdAt: "desc" }, take: limit, select: { id: true, authorName: true, createdAt: true, feedback: { select: { id: true, title: true, kind: true, project: { select: { slug: true, name: true } } } } } }),
+    prisma.message.findMany({ where: { role: "user", kind: "chat", createdAt: { gte: since }, feedback: { ...where, deletedAt: null } }, orderBy: { createdAt: "desc" }, take: limit, select: { id: true, authorName: true, createdAt: true, feedback: { select: { id: true, title: true, kind: true, project: { select: { slug: true, name: true } } } } } }),
   ]);
   return [
     ...created.map((f) => ({ key: `f${f.id}`, type: "new" as const, id: f.id, title: f.title, kind: f.kind, by: f.reporterName, at: f.createdAt, project: f.project })),

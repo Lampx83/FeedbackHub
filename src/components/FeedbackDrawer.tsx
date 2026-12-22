@@ -105,6 +105,7 @@ function eventText(e: FbEvent): string {
     const names: Record<string, string> = { title: "tiêu đề", body: "nội dung", kind: "loại", priority: "mức ưu tiên" };
     return `Đã sửa ${(d?.fields ?? []).map((f) => names[f] ?? f).join(", ") || "góp ý"}${d?.by ? ` bởi ${d.by}` : ""}`;
   }
+  if (e.kind === "followup") return (e.detail as { step?: string } | null)?.step === "close" ? "Hub tạm đóng vì người gửi chưa trả lời" : "Hub nhắc người gửi trả lời";
   if (e.kind === "webhook_fail") return "Gửi webhook cho ứng dụng thất bại";
   return e.kind;
 }
@@ -114,7 +115,8 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
   const titleId = useId();
   useOverlay(true, onClose, panel);
 
-  const { data, error, reload: load } = useLoader<{ feedback: Detail; canManage?: boolean; canWrite?: boolean }>(`/api/admin/feedback/${id}`, 15000);
+  const { data, error, reload: load } = useLoader<{ feedback: Detail; canManage?: boolean; canWrite?: boolean; isReporter?: boolean }>(`/api/admin/feedback/${id}`, 15000);
+  const similar = useLoader<{ items: { id: string; title: string; status: string; createdAt: string; lastReply: string | null }[] }>(`/api/admin/feedback/${id}/similar`).data?.items ?? [];
   const fb = data?.feedback ?? null;
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,6 +130,16 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
     setBusy(true);
     setActionError(null);
     const r = await api(`/api/admin/feedback/${id}`, { method: "PATCH", body: { approved } });
+    setBusy(false);
+    if (!r.ok) return setActionError(r.error);
+    await load();
+    onChanged();
+  }
+
+  async function approvePlan() {
+    setBusy(true);
+    setActionError(null);
+    const r = await api(`/api/admin/feedback/${id}`, { method: "PATCH", body: { planApproval: "approved" } });
     setBusy(false);
     if (!r.ok) return setActionError(r.error);
     await load();
@@ -244,6 +256,20 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
                   <Row label="Nguồn">{SOURCE_LABEL[fb.source] ?? fb.source}</Row>
                 </dl>
               </Section>
+
+              {similar.length ? (
+                <Section title={`Góp ý tương tự (${similar.length})`}>
+                  <ul className="space-y-2">
+                    {similar.map((s) => (
+                      <li key={s.id} className="text-sm">
+                        <a href={withBase(`/board?project=${encodeURIComponent(fb.project.slug)}&id=${encodeURIComponent(s.id)}`)} target="_blank" rel="noopener noreferrer" className="break-words font-medium text-brand underline-offset-2 hover:underline">{s.title}</a>
+                        <span className="ml-2 inline-flex align-middle"><StatusBadge status={s.status} /></span>
+                        <span className="block text-[13px] text-muted">{formatDateTime(s.createdAt)}{s.lastReply ? ` · Đã trả lời: ${s.lastReply}` : ""}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              ) : null}
 
               <Section title="Ngữ cảnh">
                 <dl>
@@ -395,6 +421,12 @@ export function FeedbackDrawer({ id, onClose, onChanged, onPrev, onNext }: { id:
           <div className="space-y-2.5 border-t border-line bg-surface px-5 py-3">
             {actionError ? <Alert tone="error">{actionError}</Alert> : null}
             <Textarea value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Trả lời người gửi (hiện trong luồng trao đổi và gửi webhook cho ứng dụng)…" rows={2} aria-label="Trả lời người gửi" className="min-h-16 resize-y" />
+            {data?.isReporter && fb.planApproval === "requested" && fb.status === "awaiting_user" ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/50 px-3 py-2">
+                <span className="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted">AI đã trình kế hoạch ở phần trao đổi. Duyệt thì AI bắt đầu làm; muốn chỉnh thì trả lời bên trên.</span>
+                <Button icon="check" size="sm" disabled={busy} onClick={() => void approvePlan()}>Duyệt kế hoạch</Button>
+              </div>
+            ) : null}
             {fb.project.mode !== "execute" ? null : data?.canManage === false ? (
               <p className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-[13px] text-muted">
                 {fb.approvedAt ? "Yêu cầu đã được duyệt." : "Yêu cầu chưa được duyệt."} Vai trò của bạn trả lời được; duyệt và đổi trạng thái do quản trị dự án làm.

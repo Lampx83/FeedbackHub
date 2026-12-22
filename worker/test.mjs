@@ -339,6 +339,19 @@ try {
   ok(!alive, "dừng: tiến trình cháu của agent cũng bị cắt (cả nhóm tiến trình)");
   ok(!fs.existsSync(path.join(LOCKDIR, `${slug}.lock`)), "dừng: khoá được nhả");
 
+  // ── (6b) Dừng trong lúc dựng thử (agent đã xong): không được giao ────────────────────────
+  console.log("\n— Ca 6b: người gửi bấm Dừng khi đang dựng thử —");
+  const c6b = await newFeedback("Ca 6b dừng lúc dựng thử", { requirePlan: false });
+  setMode("normal");
+  const stopScript = path.join(T, "stop-during-build.mjs");
+  fs.writeFileSync(stopScript, `const r = await fetch(${JSON.stringify(`${HUB}/api/v1/feedback/${c6b.id}`)}, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: "Bearer ${c6b.token}" }, body: JSON.stringify({ stop: true }) }); process.exit(r.ok ? 0 : 1);`);
+  const deploys6b = readT("deploys.log");
+  const head6b = head();
+  await runWorker({ ...deployCfg(), build: `${baseCfg().build} && node ${q(stopScript)}` });
+  const f6b = await getFb(c6b.id);
+  ok(f6b.status === "awaiting_user" && f6b.stopRequestedAt === null && readT("deploys.log") === deploys6b && head() === head6b, "dừng lúc dựng thử: KHÔNG triển khai, kho về mốc cũ", `${f6b.status}`);
+  ok(branchesOf(c6b.id).some((b) => b.endsWith("-khong-giao")), "dừng lúc dựng thử: mã được giữ ở nhánh", JSON.stringify(branchesOf(c6b.id)));
+
   // ── (7) kiểm chứng thất bại ──────────────────────────────────────────────────────────────
   console.log("\n— Ca 7: agent khai chuỗi không có thật → verifyResult=fail —");
   const c7 = await newFeedback("Ca 7 agent khai sai chuỗi");
