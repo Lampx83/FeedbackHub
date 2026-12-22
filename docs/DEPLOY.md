@@ -39,7 +39,7 @@ openssl rand -base64 32     # → HUB_ENCRYPTION_KEY
 | `HUB_PORT` | | Cổng trên máy chủ (mặc định `3100`, chỉ mở cho `127.0.0.1`) |
 | `HUB_SMTP_URL`, `HUB_MAIL_FROM` | | SMTP để gửi **email thông báo** khi có góp ý mới/trả lời (vd. `smtps://user:pass@smtp.example.com:465`). Không đặt thì chỉ có chuông trong bảng điều khiển và webhook chat |
 | `HUB_VAPID_PUBLIC`, `HUB_VAPID_PRIVATE`, `HUB_VAPID_SUBJECT` | | Khoá **thông báo đẩy** của trình duyệt (tới cả khi đóng tab; cần HTTPS). Tạo bằng `npx web-push generate-vapid-keys`; `SUBJECT` là địa chỉ `https://…` của hub hoặc `mailto:`. Dịch vụ đẩy của trình duyệt thấy `SUBJECT`, đừng dùng email cá nhân. Không đặt = tắt. `HUB_PUSH_HOSTS` (tuỳ chọn) thêm đuôi tên miền dịch vụ đẩy ngoài danh sách mặc định (Google, Mozilla, Apple, Windows) |
-| `HUB_CRON_SECRET` | | Bật **tin tóm tắt buổi sáng** qua thông báo đẩy (cần khoá VAPID). ≥ 24 ký tự, tạo bằng `openssl rand -hex 32`. Cron của máy chủ chạy `scripts/cron-digest.sh` mỗi ngày (vd. `0 7 * * *`, giờ máy chủ); script đọc khoá từ bên trong container nên khoá không nằm trong crontab. Mỗi quản trị viên đã đăng ký thiết bị nhận một thông báo gom số liệu các dự án mình được xem. Không đặt = tắt (route trả 404) |
+| `HUB_CRON_SECRET` | | Bật **tin tóm tắt buổi sáng** qua thông báo đẩy (cần khoá VAPID). ≥ 24 ký tự, tạo bằng `openssl rand -hex 32`. Cron của máy chủ chạy `scripts/cron-digest.sh` mỗi ngày (vd. `0 7 * * *`, giờ máy chủ); script đọc khoá từ bên trong container nên khoá không nằm trong crontab. Mỗi quản trị viên đã đăng ký thiết bị nhận một thông báo gom việc cần xem và số liệu các dự án mình được xem. Cùng script này chạy trước bước tự nhắc người gửi ở các dự án đã bật (Cài đặt dự án → Thông báo). Không đặt = tắt (route trả 404) |
 | `HUB_TRUSTED_PROXY_HOPS` | | Số proxy tin cậy trước hub (mặc định `1`: nginx/Caddy). Dùng để lấy đúng IP máy khách cho giới hạn tần suất; **đặt thấp hơn thực tế ⇒ mọi người dùng chung một bộ đếm, cao hơn ⇒ IP giả mạo được**. Không proxy: `0` |
 | `HUB_ALLOW_PRIVATE_WEBHOOKS` | | `1` = cho webhook thông báo trỏ tới địa chỉ nội bộ hoặc `http://`. Mặc định chỉ `https` công cộng (chống SSRF) |
 
@@ -143,6 +143,7 @@ Chạy nền bằng systemd/pm2. Phát triển: `npm run dev` (cổng 3100).
 - Một tiến trình hub là đủ cho tải góp ý thông thường. **Đừng chạy nhiều bản hub song song** trừ khi bạn thay bộ giới hạn tần suất trong bộ nhớ (`src/lib/rate.ts`) bằng kho dùng chung (Redis) — mỗi bản đang đếm riêng.
 - Tệp đính kèm lưu trên đĩa của máy chủ (`HUB_DATA_DIR`). Nhiều bản hub phải dùng chung một thư mục (NFS) hoặc đổi `src/lib/storage.ts` sang S3.
 - Giám sát: `GET /api/health` trả `200`/`503` (có kiểm DB). Bảng điều khiển hiện "worker thấy lần cuối" cho từng dự án.
+- Giám sát từ bên ngoài: `.github/workflows/uptime.yml` gọi địa chỉ ở biến kho `HUB_HEALTH_URL` (`gh variable set HUB_HEALTH_URL --body https://…/api/health`) khoảng 30 phút một lần; hỏng thì GitHub gửi email. Chưa đặt biến thì bỏ qua. GitHub tự tắt lịch ở kho công khai không có hoạt động trong 60 ngày.
 
 ## 9. Gỡ rối
 

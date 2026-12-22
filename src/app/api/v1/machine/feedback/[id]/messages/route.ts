@@ -6,7 +6,8 @@ import { z } from "zod";
 export const runtime = "nodejs";
 
 const schema = z.object({
-  role: z.enum(["ai", "admin", "user", "system"]).default("ai"),
+  /** Không có "user": máy không được viết thay người gửi. */
+  role: z.enum(["ai", "admin", "system"]).default("ai"),
   /** chat = đối thoại | progress = bước AI tự ghi khi đang chạy | system = mốc do script ghi. */
   kind: z.enum(["chat", "progress", "system"]).default("chat"),
   authorName: z.string().max(120).optional(),

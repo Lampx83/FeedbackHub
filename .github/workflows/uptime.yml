@@ -1,0 +1,27 @@
+name: Giám sát hub
+
+# Gọi trang kiểm tra sức khoẻ của hub từ BÊN NGOÀI máy chủ: máy chủ sập thì cron của chính nó không báo được.
+# Hỏng → GitHub gửi email cho người theo dõi. Địa chỉ đặt ở biến kho HUB_HEALTH_URL (Settings → Variables); chưa đặt thì bỏ qua.
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: vars.HUB_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Kiểm tra (thử lại 4 lần trong khoảng 3 phút để bỏ qua lúc đang triển khai)
+        env:
+          URL: ${{ vars.HUB_HEALTH_URL }}
+        run: |
+          for i in 1 2 3 4; do
+            if curl -fsS --max-time 20 "$URL"; then exit 0; fi
+            [ "$i" = 4 ] || sleep 50
+          done
+          echo "::error::Hub không phản hồi sau 4 lần thử"
+          exit 1

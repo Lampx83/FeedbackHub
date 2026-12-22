@@ -23,7 +23,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!fb) return fail(404, "Không tìm thấy góp ý");
   const a = await requireProjectIdApi(fb.projectId, "view", "Không tìm thấy góp ý");
   if (!a.ok) return a.response;
-  return json({ feedback: fb, canManage: allows(a.role, "manage"), canWrite: allows(a.role, "write") });
+  return json({ feedback: fb, canManage: allows(a.role, "manage"), canWrite: allows(a.role, "write"), isReporter: fb.reporterId === `admin:${a.admin.id}` });
 }
 
 const schema = z
@@ -31,13 +31,15 @@ const schema = z
     status: z.enum(HUMAN_SETTABLE).optional(),
     message: z.string().max(20000).optional(),
     approved: z.boolean().optional(),
+    /** Duyệt kế hoạch AI đã trình — chỉ chính người lập yêu cầu (tạo từ bảng điều khiển), qua phiên đăng nhập. */
+    planApproval: z.literal("approved").optional(),
     // Sửa nội dung góp ý (quản trị dự án): sai chính tả, làm rõ yêu cầu, đổi loại/mức ưu tiên.
     title: z.string().trim().min(4).max(200).optional(),
     body: z.string().max(20000).nullable().optional(),
     kind: z.enum(KINDS).optional(),
     priority: z.enum(PRIORITIES).nullable().optional(),
   })
-  .refine((v) => v.status || v.message?.trim() || v.approved !== undefined || v.title !== undefined || v.body !== undefined || v.kind || v.priority !== undefined, {
+  .refine((v) => v.status || v.message?.trim() || v.approved !== undefined || v.planApproval || v.title !== undefined || v.body !== undefined || v.kind || v.priority !== undefined, {
     message: "Cần trạng thái mới, lời nhắn, duyệt/bỏ duyệt hoặc nội dung cần sửa",
   });
 
@@ -54,6 +56,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (!a.ok) return a.response;
   const { project, ...feedback } = fb;
   if (body.value.approved !== undefined && !hasApproval(project)) return fail(409, "Dự án ở chế độ “Chỉ thu nhận” không dùng Duyệt");
+  const plan = body.value.planApproval === "approved";
+  if (plan) {
+    // Token cá nhân thường do AI cầm: AI không được tự duyệt kế hoạch của mình.
+    if (a.viaToken || fb.reporterId !== `admin:${a.admin.id}`) return fail(403, "Chỉ người lập yêu cầu mới duyệt được kế hoạch, bằng phiên đăng nhập");
+    if (fb.planApproval !== "requested" || fb.status !== "awaiting_user") return fail(409, "Yêu cầu này không có kế hoạch đang chờ duyệt");
+  }
   // Duyệt / bỏ duyệt: quyết định của con người (máy không có đường nào đặt được). Ghi vào nhật ký để truy vết.
   if (body.value.approved !== undefined && body.value.approved !== Boolean(fb.approvedAt)) {
     await prisma.feedback.update({
@@ -84,11 +92,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
   const message = body.value.message?.trim();
   const requeue = Boolean(message) && fb.status === "awaiting_user" && !body.value.status;
-  const to = requeue ? "pending" : body.value.status;
+  const to = plan || requeue ? "pending" : body.value.status;
   if (to) {
     await transition(project, feedback, to, {
       actor: "human",
-      fields: message ? { adminNote: message } : {},
+      fields: { ...(message ? { adminNote: message } : {}), ...(plan ? { planApproval: "approved" as const } : {}) },
       ...(message ? { message: { role: "admin", authorName: a.viaToken ? AI_AUTHOR : a.admin.name, body: message } } : {}),
     });
   } else if (message) {

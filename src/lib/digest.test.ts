@@ -56,3 +56,27 @@ test("tiêu đề dài bị cắt, xuống dòng bị gộp", () => {
   const line = m.body.split("\n").find((l) => l.startsWith("Mới nhất"))!;
   assert.ok(line.length < 140 && line.includes("…") && !line.includes("\n"));
 });
+
+test("việc cần xem đứng trước số liệu, chỉ trong dự án được phép", () => {
+  const full: DigestStats = {
+    ...stats,
+    needs: [
+      { projectId: "p1", title: "Lỗi xuất video", reason: "late", days: 6 },
+      { projectId: "p2", title: "Đề thi", reason: "replied", days: 0 },
+      { projectId: "p1", title: "Thêm giọng đọc", reason: "urgent", days: 1 },
+      { projectId: "p1", title: "Phụ đề", reason: "late", days: 4 },
+    ],
+    silent: new Map([["p1", 2], ["p3", 1]]),
+    issues: [{ projectId: "p2", text: "AI tự động im 3 ngày" }],
+  };
+  const all = composeDigest(full, "all", NOW)!;
+  const lines = all.body.split("\n");
+  assert.match(all.title, /4 việc cần xem/);
+  assert.equal(lines[0], "⚠️ DGXL: AI tự động im 3 ngày");
+  assert.equal(lines[1], "• Vidgen: Lỗi xuất video (chưa ai trả lời, 6 ngày)");
+  assert.equal(lines[4], "… và 1 việc nữa");
+  assert.match(all.body, /3 góp ý chờ người gửi trả lời đã lâu/);
+  const one = composeDigest(full, new Set(["p3"]), NOW)!;
+  assert.ok(!/DGXL|Vidgen|việc cần xem/.test(one.title + one.body), "không lộ dự án khác");
+  assert.match(one.body, /1 góp ý chờ người gửi/);
+});

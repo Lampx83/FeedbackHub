@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { api } from "../api";
-import { Alert, Button, Card, Field, Input, Select, Spinner, TagsInput } from "../ui/primitives";
+import { CLOSE_GRACE_DAYS, DEFAULT_FOLLOW_UP } from "@/lib/followup";
+import { Alert, Button, Card, Field, Input, Select, Spinner, Switch, TagsInput } from "../ui/primitives";
 import { SaveBar, useSaveBar } from "./SaveBar";
 import type { ProjectData, Save } from "./types";
 
@@ -88,6 +89,56 @@ export function NotifyTab({ project, save, mailConfigured }: { project: ProjectD
           </Alert>
         ) : null}
       </Card>
+
+      <FollowUpCard project={project} save={save} />
     </div>
+  );
+}
+
+/** Hub tự nhắc người gửi đang nợ câu trả lời; tạm đóng là tuỳ chọn riêng. */
+function FollowUpCard({ project, save }: { project: ProjectData; save: Save }) {
+  const cur = project.features.followUp ?? DEFAULT_FOLLOW_UP;
+  const [enabled, setEnabled] = useState(cur.enabled);
+  const [remind, setRemind] = useState(String(cur.remindDays));
+  const [closing, setClosing] = useState(cur.closeDays !== null);
+  const [close, setClose] = useState(String(cur.closeDays ?? 30));
+  const bar = useSaveBar(save);
+  const next = { enabled, remindDays: Number(remind), closeDays: closing ? Number(close) : null };
+  const whole = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
+  const remindErr = whole(next.remindDays, 3, 90) ? null : "Nhập số ngày từ 3 đến 90";
+  const closeErr = next.closeDays === null ? null : !whole(next.closeDays, 10, 365) ? "Nhập số ngày từ 10 đến 365" : next.closeDays < next.remindDays + CLOSE_GRACE_DAYS ? `Phải sau ngày nhắc ít nhất ${CLOSE_GRACE_DAYS} ngày` : null;
+
+  return (
+    <Card className="p-5">
+      <h2 className="text-base font-semibold">Tự nhắc người gửi</h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">
+        Khi góp ý đang “Chờ người gửi trả lời” mà họ im lặng, mỗi sáng hub gửi một lời nhắc (một lần, tên “AI Agent”) vào phần trao đổi. Tin này đi qua các kênh sẵn có: widget, webhook của ứng dụng và thông báo đẩy của người gửi.
+      </p>
+      <div className="mt-2">
+        <Switch checked={enabled} onChange={setEnabled} label="Tự nhắc khi người gửi chưa trả lời" description="Mỗi sáng xử lý tối đa 20 góp ý của dự án, cũ nhất trước." />
+      </div>
+      {enabled ? (
+        <div className="mt-4 space-y-4">
+          <Field label="Nhắc sau bao nhiêu ngày im lặng" error={remindErr}>
+            <Input value={remind} onChange={(e) => setRemind(e.target.value)} inputMode="numeric" className="max-w-28" />
+          </Field>
+          <Switch checked={closing} onChange={setClosing} label="Tạm đóng nếu vẫn không trả lời" description="Chỉ đóng sau khi đã nhắc ít nhất 7 ngày. Người gửi nhắn lại thì góp ý tự mở lại." />
+          {closing ? (
+            <Field label="Tạm đóng sau bao nhiêu ngày im lặng" error={closeErr}>
+              <Input value={close} onChange={(e) => setClose(e.target.value)} inputMode="numeric" className="max-w-28" />
+            </Field>
+          ) : null}
+        </div>
+      ) : null}
+      <SaveBar
+        dirty={!same(next, cur)}
+        busy={bar.busy}
+        error={bar.error}
+        saved={bar.saved}
+        disabledReason={remindErr ?? closeErr}
+        onSave={() => void bar.run({ features: { followUp: next } })}
+        onReset={() => { setEnabled(cur.enabled); setRemind(String(cur.remindDays)); setClosing(cur.closeDays !== null); setClose(String(cur.closeDays ?? 30)); }}
+      />
+    </Card>
   );
 }

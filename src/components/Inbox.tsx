@@ -9,7 +9,7 @@ import { ConfirmDialog } from "./ui/Modal";
 import { GUARDRAIL_LABEL, type GuardrailKind } from "@/lib/status";
 import { Alert, Button, Card, EmptyState, KindBadge, PageHeader, Select, StatusBadge, Toolbar } from "./ui/primitives";
 
-type Reason = "approval" | "check" | "stuck" | "stale";
+type Reason = "approval" | "replied" | "check" | "stuck" | "stale" | "silent";
 type Item = {
   id: string;
   reason: Reason;
@@ -27,9 +27,11 @@ type Data = { counts: Record<Reason | "total", number>; items: Item[] };
 
 const GROUPS: { reason: Reason; title: string; hint: string }[] = [
   { reason: "approval", title: "Chờ bạn duyệt", hint: "AI chưa được thấy các góp ý này. Đọc rồi duyệt để AI xử lý, hoặc từ chối nếu không đáng làm." },
+  { reason: "replied", title: "Người gửi vừa trả lời", hint: "Họ đã trả lời hoặc nhắn thêm và đang chờ phía mình." },
   { reason: "check", title: "Cần kiểm lại", hint: "AI đã làm nhưng kiểm chứng trượt, sửa ngoài phạm vi cho phép hoặc phải hoàn tác." },
-  { reason: "stuck", title: "Có vẻ bị treo", hint: "Đang ở trạng thái “Đang làm” quá 2 giờ — worker có thể đã dừng." },
+  { reason: "stuck", title: "Có vẻ bị treo", hint: "Đang làm hoặc đang cập nhật quá 2 giờ: worker có thể đã dừng, hoặc bản sửa đang chờ bạn phát hành." },
   { reason: "stale", title: "Chờ lâu chưa ai nhận", hint: "Đã được phép làm nhưng quá 3 ngày chưa có ai nhận. Giục worker, tự xử lý hoặc từ chối." },
+  { reason: "silent", title: "Người gửi lâu chưa trả lời", hint: "Đã chờ quá 7 ngày. Bật “Tự nhắc người gửi” trong Cài đặt dự án → Thông báo để hub nhắc thay bạn, hoặc mở từng mục để đóng." },
 ];
 
 function why(it: Item): string {
@@ -84,7 +86,7 @@ export function Inbox({ projects }: { projects: { slug: string; name: string }[]
       {error || err ? <Alert tone="error" className="mb-3">{err ?? error}</Alert> : null}
       {note ? <Alert tone="ok" className="mb-3">{note}</Alert> : null}
       {!data && !error ? <p className="py-10 text-center text-sm text-muted">Đang tải…</p> : null}
-      {data && data.counts.total === 0 ? <EmptyState title="Không có gì cần bạn quyết định">Khi có góp ý chờ duyệt hoặc việc AI cần kiểm lại, chúng sẽ hiện ở đây.</EmptyState> : null}
+      {data && data.items.length === 0 ? <EmptyState title="Không có gì cần bạn quyết định">Khi có góp ý chờ duyệt hoặc việc AI cần kiểm lại, chúng sẽ hiện ở đây.</EmptyState> : null}
 
       <div className="space-y-5">
         {data

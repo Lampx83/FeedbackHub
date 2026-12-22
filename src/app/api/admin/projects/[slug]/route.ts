@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requireProjectApi, requireSuperApi } from "@/lib/admin-access";
+import { CLOSE_GRACE_DAYS } from "@/lib/followup";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { removeProjectFiles } from "@/lib/storage";
@@ -45,6 +46,9 @@ const patch = z
       models: z.array(z.object({ id: z.string().min(1).max(60), label: z.string().min(1).max(40) })).max(10),
       textSelection: z.boolean(),
       requireApproval: z.boolean(),
+      followUp: z
+        .object({ enabled: z.boolean(), remindDays: z.number().int().min(3).max(90), closeDays: z.number().int().min(10).max(365).nullable() })
+        .refine((f) => f.closeDays === null || f.closeDays >= f.remindDays + CLOSE_GRACE_DAYS, { message: `Ngày tạm đóng phải sau ngày nhắc ít nhất ${CLOSE_GRACE_DAYS} ngày` }),
       autoApproveRoles: z.array(z.string().trim().min(1).max(50)).max(20),
       worker: z.object({
         budgetUsd: z.number().min(0.1).max(100).nullable(),

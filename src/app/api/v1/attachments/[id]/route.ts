@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { project } = a;
   const { id } = await params;
   const att = await prisma.attachment.findUnique({ where: { id }, include: { feedback: true } });
-  if (!att || att.feedback.projectId !== project.id) return fail(404, "Không tìm thấy tệp");
+  if (!att || att.feedback.projectId !== project.id || att.feedback.deletedAt) return fail(404, "Không tìm thấy tệp");
   if (!canSeeFeedback(att.feedback, project, a.user)) return fail(403, "Bạn không có quyền xem tệp này");
   const bytes = await readStored(att.storagePath).catch(() => null);
   if (!bytes) return fail(404, "Tệp không còn trên máy chủ");

@@ -1,4 +1,5 @@
 import type { Project } from "@prisma/client";
+import { DEFAULT_FOLLOW_UP, type FollowUp } from "./followup";
 import { DEFAULT_TYPES, type TypeDef } from "./status";
 import { parseResearch, publicResearch } from "./research";
 import { parseTheme } from "./theme";
@@ -38,6 +39,8 @@ export type Features = {
    * được duyệt ngay lúc gửi, ghi nhận là "tự động" trong nhật ký. Do quản trị dự án đặt; máy không đặt được. Rỗng = tắt.
    */
   autoApproveRoles: string[];
+  /** Tự nhắc người gửi lâu chưa trả lời, và tạm đóng nếu cho phép (xem lib/followup). KHÔNG đưa ra cấu hình công khai. */
+  followUp: FollowUp;
   /** Cấu hình AI-dev (xem WorkerSettings). KHÔNG đưa ra cấu hình công khai. */
   worker: WorkerSettings;
 };
@@ -78,6 +81,7 @@ export const DEFAULT_FEATURES: Features = {
   hidePaths: [],
   requireApproval: false,
   autoApproveRoles: [],
+  followUp: DEFAULT_FOLLOW_UP,
   worker: DEFAULT_WORKER,
 };
 
@@ -101,7 +105,7 @@ export function publicConfig(p: Project) {
     types: projectTypes(p),
     // Cấu hình AI-dev là nội bộ (hướng dẫn, ranh giới) — widget không cần, không để lộ.
     // Duyệt kế hoạch chỉ có ở dự án "Làm ngay" (xem lib/approval) — widget không hiện ô chọn ở dự án chỉ thu nhận.
-    features: (({ worker: _w, ...f }) => ({ ...f, planApproval: f.planApproval && p.mode === "execute" }))(projectFeatures(p)),
+    features: (({ worker: _w, followUp: _u, ...f }) => ({ ...f, planApproval: f.planApproval && p.mode === "execute" }))(projectFeatures(p)),
     theme: theme.ok ? theme.value : {},
     /** Chỉ thông báo đồng ý nghiên cứu (phiên bản, liên kết); KHÔNG lộ thí nghiệm/nhánh/muối. null = không bật. */
     research: publicResearch(parseResearch(p.research)),

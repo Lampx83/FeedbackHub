@@ -140,7 +140,9 @@ Các quy tắc đã được kiểm chứng ở hệ thống gốc và **bắt b
 5. **"Dừng"**: `pending` dừng ngay (⇒ `awaiting_user`); `reviewing` chỉ đặt cờ `stopRequestedAt` — worker giữ tiến trình AI nên chỉ nó cắt được, rồi nó đặt `awaiting_user` và xoá cờ. **Không cho dừng lúc `deploying`**: cắt giữa chừng có thể để hệ thống nửa cũ nửa mới.
 6. **`claim` là nguyên tử**: chỉ một bên nhận được một góp ý `pending` (bên kia nhận `409`). Worker và người nhờ Claude làm tay không bao giờ cùng sửa một việc.
 7. **Gửi trùng bị chặn**: cùng người, cùng tiêu đề và nội dung (so không phân biệt hoa/thường và khoảng trắng), góp ý cũ còn đang mở ⇒ `409` kèm `duplicateOf`. Câu hỏi (`question`) không bị tính trùng.
-8. Khi `done` ghi `liveAt`; khi `reviewing` lần đầu ghi `pickedAt`; khi về `pending`/`awaiting_user`/`done`/`rejected` thì nhả `claimedBy`.
+8. **Cờ Dừng hết hiệu lực** khi góp ý rời `reviewing`/`deploying`. Worker đọc lại góp ý ngay trước khi giao: người gửi đã bấm Dừng, trạng thái đã đổi hoặc không còn quyền đọc thì giữ mã ở nhánh, không giao.
+9. **Tự nhắc người gửi** (`features.followUp`, mặc định tắt): góp ý `awaiting_user` im lặng đủ `remindDays` thì hub nhắc một lần; nếu đặt `closeDays` thì tạm đóng (`done`, **không** ghi `liveAt`), luôn sau lời nhắc ít nhất 7 ngày. Người gửi nhắn vào góp ý bị tạm đóng ⇒ tự mở lại (`pending`). Mỗi bước ghi sự kiện `followup`.
+10. Khi `done` ghi `liveAt`; khi `reviewing` lần đầu ghi `pickedAt`; khi về `pending`/`awaiting_user`/`done`/`rejected` thì nhả `claimedBy`.
 
 `actor` của Event: `human` (người thao tác qua API người dùng/bảng điều khiển), `ai` (worker), `ai_manual` (Claude/CLI được người nhờ làm tay qua khoá operator), `system`.
 

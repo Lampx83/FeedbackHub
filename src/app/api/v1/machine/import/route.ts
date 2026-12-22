@@ -32,12 +32,13 @@ const item = z.object({
   rolledBack: z.boolean().default(false),
   successCriteria: z.string().nullable().optional(),
   expectedString: z.string().nullable().optional(),
-  verifyResult: z.string().nullable().optional(),
+  /** Dữ liệu cũ có nơi ghi cả câu vào đây: giá trị lạ coi như không có, để số liệu kiểm chứng không bị bẩn. */
+  verifyResult: z.enum(["pass", "fail", "skipped"]).nullable().optional().catch(null),
   verifiedAt: date,
   scopeViolation: z.string().nullable().optional(),
-  userVerdict: z.string().nullable().optional(),
+  userVerdict: z.enum(["accepted", "rejected"]).nullable().optional().catch(null),
   userVerdictAt: date,
-  planApproval: z.string().nullable().optional(),
+  planApproval: z.enum(["requested", "approved"]).nullable().optional().catch(null),
   aiProvider: z.string().nullable().optional(),
   aiModel: z.string().nullable().optional(),
   votes: z.number().int().default(1),
@@ -82,7 +83,8 @@ export async function POST(req: Request) {
   let created = 0;
   let skipped = 0;
   for (const it of body.value.items) {
-    if (await prisma.feedback.findUnique({ where: { id: it.id }, select: { id: true } })) {
+    // Tính cả góp ý trong thùng rác (nêu rõ deletedAt để bộ lọc mặc định không ẩn): đã bỏ đi thì nhập lại không được dựng lại hay báo lỗi.
+    if (await prisma.feedback.findFirst({ where: { id: it.id, deletedAt: {}, }, select: { id: true } })) {
       skipped++;
       continue;
     }

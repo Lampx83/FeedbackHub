@@ -52,8 +52,9 @@ Khởi động lại Claude Desktop. Khoá nằm trong tệp cấu hình của m
 | Công cụ | Việc |
 |---|---|
 | `hub_projects` | Danh sách dự án, chế độ, cách giao, số góp ý theo trạng thái |
+| `hub_attention` | Việc nên làm trước: người gửi vừa trả lời, mức gấp, chờ quá lâu (`project?`) |
 | `hub_list_feedback` | Liệt kê góp ý (`project`, `status` mặc định `pending`, `kind`, `q`, `limit`) |
-| `hub_get_feedback` | Đọc đầy đủ: nội dung, ngữ cảnh, toàn bộ luồng tin nhắn, lịch sử, tệp đính kèm |
+| `hub_get_feedback` | Đọc đầy đủ: nội dung, ngữ cảnh, toàn bộ luồng tin nhắn, lịch sử, tệp đính kèm, góp ý tương tự |
 | `hub_get_attachment` | Ảnh → trả ảnh để model nhìn được; `txt` → trả chữ; pdf/Word/Excel → chỉ thông tin tệp |
 | `hub_claim` | Nhận việc trước khi làm. **409 = bên khác đang giữ → đừng làm** |
 | `hub_reply` | Nhắn người gửi (mặc định `chat`) |
