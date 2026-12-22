@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_WORKER } from "@/lib/project-config";
+import { DEFAULT_WORKER } from "@/lib/worker-settings";
 import { Card, Field, Input, Textarea } from "../ui/primitives";
 import { SaveBar, useSaveBar } from "./SaveBar";
 import type { ProjectData, Save } from "./types";

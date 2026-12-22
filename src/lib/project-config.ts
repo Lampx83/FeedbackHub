@@ -3,6 +3,7 @@ import { DEFAULT_FOLLOW_UP, type FollowUp } from "./followup";
 import { DEFAULT_TYPES, type TypeDef } from "./status";
 import { parseResearch, publicResearch } from "./research";
 import { parseTheme } from "./theme";
+import { DEFAULT_WORKER, type WorkerSettings } from "./worker-settings";
 
 export type Features = {
   scopePicker: boolean;
@@ -44,23 +45,6 @@ export type Features = {
   /** Cấu hình AI-dev (xem WorkerSettings). KHÔNG đưa ra cấu hình công khai. */
   worker: WorkerSettings;
 };
-
-/**
- * Cấu hình AI-dev do quản trị dự án đặt trên hub. CHỈ THẮT CHẶT / BỔ SUNG, không nới: worker lấy min(hub, trần cục bộ) cho
- * ngân sách và thời gian, cộng dồn ranh giới. Đường dẫn được sửa, lệnh dựng/triển khai, khoá và mức giao tối đa luôn ở máy chạy worker.
- */
-export type WorkerSettings = {
-  /** Ngân sách tối đa mỗi lượt (USD). null = theo trần cục bộ. */
-  budgetUsd: number | null;
-  /** Thời gian tối đa mỗi lượt (giây). null = theo trần cục bộ. */
-  timeoutSec: number | null;
-  /** Hướng dẫn riêng cho AI của dự án này (văn bản thuần, đi vào prompt; không thay được quy tắc an toàn). */
-  instructions: string;
-  /** Ranh giới bổ sung (mỗi dòng một điều), cộng thêm vào ranh giới cục bộ. */
-  boundaries: string[];
-};
-
-export const DEFAULT_WORKER: WorkerSettings = { budgetUsd: null, timeoutSec: null, instructions: "", boundaries: [] };
 
 export function workerSettings(p: Pick<Project, "features">): WorkerSettings {
   return { ...DEFAULT_WORKER, ...((projectFeatures(p) as { worker?: Partial<WorkerSettings> }).worker ?? {}) };
