@@ -93,9 +93,9 @@ export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, child
 
   return (
     <div className="min-h-dvh md:flex">
-      {/* Thanh đầu trang trên điện thoại */}
-      <div data-topbar className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
-        <span className="font-semibold">{hubName}</span>
+      {/* Thanh đầu trang trên điện thoại. data-hub-head, data-hub-name: chỗ bám của trang trí ngày lễ (public/le-hoi-rieng.js) */}
+      <div data-topbar data-hub-head className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
+        <span data-hub-name className="font-semibold">{hubName}</span>
         <span className="flex items-center gap-1">
         {desktop ? null : <NotificationBell />}
         <button type="button" aria-label="Mở menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="rounded-md p-1.5 hover:bg-surface-2">
@@ -109,8 +109,8 @@ export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, child
 
       {/* Thanh bên trên máy tính */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">
-        <div className="flex items-center justify-between px-5 py-3 text-base font-semibold tracking-tight">
-          {hubName}
+        <div data-hub-head className="flex items-center justify-between px-5 py-3 text-base font-semibold tracking-tight">
+          <span data-hub-name>{hubName}</span>
           {desktop ? <NotificationBell /> : null}
         </div>
         {nav}
