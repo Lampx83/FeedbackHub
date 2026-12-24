@@ -28,6 +28,11 @@ window.LE_HOI_RIENG = function (L) {
     if (o.snow) s += "<path d='M10 38q1-19 21-20h34q19 0 21 18-3 6-7 1-4 7-9 0-5 8-11 0-6 7-12-1-5-10-16-10-12 0-15 12-4 5-6 0z' fill='#fff'/><path d='M47 36q6 8 12 1 6 8 11 0 5 7 9 0' fill='none' stroke='#cddcf0' stroke-width='1.500' stroke-linecap='round'/>";
     return s + (o.top || "");
   }
+  // Lá thư có cánh bay ngang trang rồi hạ xuống đúng hòm thư ở góc phải.
+  function flying() {
+    var wing = "<path d='M0 0q-6-19-25-21 3 5 9 7-9-1-13-4 3 8 13 10-7 2-12 0 7 9 28 8z' fill='#fff' stroke='#9fb0d4' stroke-width='1.200' stroke-linejoin='round'/>";
+    return "<svg viewBox='0 0 84 56' aria-hidden='true'><g class='canh' style='transform-origin:44px 27px'><g transform='translate(50 25) scale(.8)' opacity='.75'>" + wing + "</g></g>" + mail(52, 34, 40, 8, "#e2434f") + "<g class='canh' style='transform-origin:40px 32px'><g transform='translate(42 31)'>" + wing + "</g></g></svg>";
+  }
   function orn(o) { return function () { return "<svg viewBox='0 0 92 108' aria-hidden='true'>" + box(o) + "</svg>"; }; }
 
   // Cảnh trên thiệp: cùng chiếc hòm thư đó, đặt giữa khung cảnh của từng dịp. o thêm: { label, sky, stars, back, ground, front }
@@ -74,11 +79,12 @@ window.LE_HOI_RIENG = function (L) {
   var meadow = ["#6f9a55", "#4f7f45"];
   return {
     chung: {
-      garland: false, nut: ["Thả thư bay", "Send letters flying"],
+      garland: false, lop: [{ kieu: "bay", svg: flying, w: 84, h: 56, wNho: 58, y: 0.14, doc: 0.78, giay: 11, song: 2, nhun: 16, sau: 1.5 }], nut: ["Thả thư bay", "Send letters flying"],
       css: ".o{width:92px;height:108px;bottom:0}.o.left{left:8px}.o.right{right:8px}" +
         ".thu{animation:tho 5s ease-in-out infinite}@keyframes tho{0%,70%,100%{transform:none}80%{transform:translate(-3px,-4px)}}" +
+        ".canh{animation:vo .55s ease-in-out infinite alternate}@keyframes vo{from{transform:rotate(-7deg)}to{transform:rotate(20deg)}}" +
         "@media (max-width:640px){.o{width:64px;height:75px;bottom:0}.o.left{left:4px}.o.right{right:4px}}" +
-        "@media (prefers-reduced-motion:reduce){.thu{animation:none}}"
+        "@media (prefers-reduced-motion:reduce){.thu,.canh{animation:none}}"
     },
     noel: make({
       snow: true, label: "Hòm thư góp ý đầy thư dưới tuyết đêm Giáng sinh, bên cây thông treo bong bóng thoại", sky: ["#0c1740", "#27428c", "#e2a06a"], stars: true, ground: ["#d5e3f3", "#f7fbff"],
