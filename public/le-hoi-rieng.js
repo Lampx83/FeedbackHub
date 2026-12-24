@@ -93,7 +93,7 @@ window.LE_HOI_RIENG = function (L) {
   var meadow = ["#6f9a55", "#4f7f45"];
   return {
     chung: {
-      garland: false, lop: [BAY], logo: { vao: "[data-hub-name]", theo: 0.27, ax: 0, ay: 0.24, bx: 0.42, by: 0.66 }, nut: ["Thả thư bay", "Send letters flying"],
+      garland: false, lop: [BAY], logo: { vao: "[data-hub-name]", theo: 0.27, ax: 0, ay: 0.22, bx: 0.46, by: 0.8 }, nut: ["Thả thư bay", "Send letters flying"],
       css: ".l-dong{overflow:hidden}.nap{border-radius:12px}.mu svg{filter:drop-shadow(0 0 .8px rgba(255,255,255,.9)) drop-shadow(0 1px 1px rgba(0,0,0,.25))}.o{width:92px;height:108px;bottom:0}.o.left{left:8px}.o.right{right:8px}" +
         // Khi nép: chỉ thò ra trong lề trang (24px trở lên ở máy tính, 16px ở điện thoại), không chạm nội dung.
         ".o.right.nep{transform:translateX(78px)}.o.left.nep{transform:translateX(-78px)}" +
