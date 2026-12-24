@@ -85,6 +85,7 @@ Cách này hợp khi ứng dụng đã có **design token** riêng: trỏ `--fh-
 
 ## Vị trí và nút có sẵn
 
+- Trên điện thoại (màn hình rộng tới 640px), nút tròn và nút dài tự thu nhỏ, nép sát mép (rộng 24px, vùng chạm 44px, bỏ qua `offsetX`), ẩn khi cuộn xuống và hiện lại khi cuộn lên hoặc tới cuối trang. Màu theo `--fh-primary` như mọi cỡ màn hình.
 - Nút nổi bị che bởi thành phần khác (thanh chat, banner cookie)? Đổi `position` hoặc `offsetX/offsetY`.
 - Muốn nút nằm trên thanh header thay vì góc màn hình? Đặt `<span data-feedbackhub-launcher hidden></span>` vào header và `data-fab="false"` — widget tự vẽ nút cùng màu chữ của header ([INTEGRATION.md](INTEGRATION.md#lối-vào-không-cần-viết-mã)).
 - Ứng dụng đã có nút "Góp ý" trên thanh điều hướng? Dùng `data-trigger=".my-feedback-btn"` kèm `data-fab="false"` — bấm nút của bạn thì mở widget.

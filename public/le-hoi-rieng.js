@@ -78,7 +78,8 @@ window.LE_HOI_RIENG = function (L) {
   function make(o, rest) { return mix({ orn: orn(o), scene: scene(o), nutMau: ["#ffd66b", "#14265e"] }, rest); }
 
   var peach = L.bloom(20, 20, 8, "#ff9db4", "#c8324f", 5, 10, 0.44) + L.bloom(33, 15, 9, "#ffc3d0", "#c8324f", 5, 40, 0.44) + L.bloom(47, 18, 7, "#ff9db4", "#c8324f", 5, 0, 0.44) + "<path d='M8 28Q30 16 60 20' stroke='#5b3323' stroke-width='2' fill='none'/>";
-  var BAY = { kieu: "bay", svg: flying, w: 84, h: 56, wNho: 58, y: 0.14, doc: 0.78, giay: 11, song: 2, nhun: 16, sau: 1.5 };
+  // Bay ngang sát đầu trang, phía trên khung đăng nhập: không lướt qua ô nhập hay nút đăng nhập.
+  var BAY = { kieu: "bay", svg: flying, w: 84, h: 56, wNho: 58, y: 0.06, doc: 0.04, giay: 11, song: 2, nhun: 8, sau: 1.5 };
   // Tuyết đọng. Mỗi trang chỉ có một trong ba chỗ này: khung đăng nhập, thanh đầu trang điện thoại, đầu cột trái máy tính.
   function dong(o, vao, h, hat) { return { kieu: "dong", lop: o === "chan" ? "nap" : "", o: o, vao: vao, w: 100, h: h, hNho: h, svg: function (g) { return L.tuyetDong(g, hat, false, o === "chan"); } }; }
   var TUYET = [dong("chan", "[data-login-card]", 24, 38), dong("dau", "[data-topbar][data-hub-head]", 11, 12), dong("dau", "aside [data-hub-head]", 11, 5)];

@@ -88,6 +88,21 @@ const seen = (el) => !!el && !el.hidden && !el.closest("[hidden]");
   ok(/d-popover/.test(d.cls()) && /l-tab/.test(d.cls()), "tuỳ chọn trong mã nhúng thắng cấu hình trên hub", d.cls()); d.done();
 }
 
+/* ── điện thoại: nút nổi lánh khi cuộn xuống ── */
+{
+  const scroller = (p, el, h = 3000, ch = 700) => { let y = 0; Object.defineProperties(el, { scrollHeight: { value: h, configurable: true }, clientHeight: { value: ch, configurable: true }, scrollTop: { get: () => y, set: (v) => { y = v; }, configurable: true } }); return (v) => { el.scrollTop = v; (el === p.w.document.documentElement ? p.w.document : el).dispatchEvent(new p.w.Event("scroll")); return p.cls().split(" ").includes("away"); }; };
+  const p = await page({ phone: true, html: "<div id=khung></div><div id=nho></div>" });
+  const doc = p.w.document, to = scroller(p, doc.scrollingElement ?? doc.documentElement);
+  ok(to(300) && to(304) && !to(200), "cuộn xuống thì ẩn, nhích nhẹ không đổi, cuộn lên thì hiện");
+  ok(to(900) && !to(2300) && to(900) === false && !to(0), "tới cuối hoặc đầu trang thì hiện");
+  const inner = scroller(p, doc.getElementById("khung")), small = scroller(p, doc.getElementById("nho"), 900, 100);
+  ok(!small(400) && inner(400) && !inner(100), "khung cuộn lớn cũng tính, khung nhỏ thì không");
+  inner(500); p.w.FeedbackHub.open(); await sleep(5); p.w.FeedbackHub.close(); await sleep(5);
+  ok(!p.cls().split(" ").includes("away"), "mở rồi đóng hộp thì nút hiện lại");
+  p.done();
+  const d = await page(); ok(!scroller(d, d.w.document.scrollingElement ?? d.w.document.documentElement)(500), "máy tính: cuộn không ẩn nút"); d.done();
+}
+
 /* ── ô trong biểu mẫu ── */
 {
   const p = await page({ features: { titleField: false, bodyField: "hidden", typePicker: "buttons", defaultType: "bug", history: "off", intro: "Mời góp ý <b>nhé</b>", showPath: false, scopePicker: false, elementPicker: false } });
