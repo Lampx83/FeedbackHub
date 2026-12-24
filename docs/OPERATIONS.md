@@ -91,3 +91,7 @@ Dùng chung khoá VAPID với thông báo của quản trị viên (`HUB_VAPID_*
 - **iPhone/iPad (iOS 16.4+):** phải mở bằng Safari → Chia sẻ → *Thêm vào Màn hình chính* → mở ứng dụng "Góp ý" từ Màn hình chính → "Bật thông báo". Trang `/notify` có hướng dẫn từng bước.
 
 **Kiểm tra sau khi triển khai:** `GET /notify`, `/notify/manifest.webmanifest`, `/sw.js` đều `200`; `GET /api/v1/push` không token `401`. Quản trị viên/AI trả lời một góp ý của người đã bật thì thiết bị của họ nhận thông báo; đăng ký hết hạn tự bị dọn. Không có công cụ gửi thử tới người thật — thử bằng tài khoản của chính bạn.
+
+## Trang trí ngày lễ
+
+`public/le-hoi.js` (tệp dùng chung với các hệ thống khác, chép nguyên, không sửa ở đây) tự bật vào sáu dịp trong năm rồi tự tắt: Noel, Tết, 8/3, 2/9, Trung thu, 20/11. Người dùng tắt bằng nút trên thiệp. Xem thử: thêm `?le=tet` vào địa chỉ; tắt: `?le=0`. Gắn ở `src/app/layout.tsx`, bỏ qua các màn hình trả lời góp ý và nhập liệu (Cần quyết định, Góp ý, cài đặt dự án, Khoá operator, Tài khoản). Widget nhúng ở ứng dụng khác không mang theo trang trí.

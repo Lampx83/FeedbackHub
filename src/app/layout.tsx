@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { BASE_PATH, withBase } from "@/lib/base-path";
 import { hubName } from "@/lib/env";
 import "./globals.css";
 
@@ -11,10 +12,16 @@ export function generateMetadata(): Metadata {
 }
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2a55e0" };
 
+// Trang trí ngày lễ (public/le-hoi.js, tệp dùng chung nhiều hệ thống, đừng sửa ở đây): để yên các màn hình trả lời góp ý và nhập liệu.
+const HOLIDAY_SKIP = `^${BASE_PATH}/(inbox|board|keys|users|account|projects/[^/]+/settings)(/|$)`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi">
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {children}
+        <script src={withBase("/le-hoi.js")} defer data-skip={HOLIDAY_SKIP} data-header="[data-topbar]" data-corner="right" />
+      </body>
     </html>
   );
 }
