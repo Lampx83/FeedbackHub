@@ -695,6 +695,12 @@
     "@keyframes fh-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}",
     "@media (max-width:640px){.d-dialog .drawer,.d-popover .drawer,.d-sheet .drawer{top:auto!important;left:0!important;right:0!important;bottom:0!important;width:auto;max-width:none;transform:none!important;margin:0;border-width:1px 0 0;border-radius:calc(var(--r) * 1.3) calc(var(--r) * 1.3) 0 0;padding-bottom:env(safe-area-inset-bottom,0px);max-height:92vh!important;max-height:92dvh!important;animation:fh-up .18s ease-out}}",
     "@media (max-width:640px){.d-drawer .drawer{width:100vw}.fh.open .fab{display:none}.in,.btn,select.in{font-size:16px}.hd,.scroll{padding-left:16px;padding-right:16px}.hd-s{max-width:calc(100vw - 96px)}.card-h{flex-wrap:wrap}.ct{flex:1 1 100%}}",
+    /* điện thoại: nút nổi nép sát mép cho khỏi che chữ của trang; ::before giữ vùng chạm 44px; .away = đang cuộn xuống */
+    "@media (max-width:640px){.l-circle .fab,.l-pill .fab{width:24px;min-width:0;height:44px;padding:0;gap:0;font-size:16px;box-shadow:0 2px 8px rgba(0,0,0,.24)}.l-circle .fab:hover,.l-pill .fab:hover{transform:none}.l-pill .fab .t{display:none}.l-pill .fab .ic{width:16px;height:16px}",
+    ".l-circle.fs-r .fab,.l-pill.fs-r .fab{right:0;border-radius:14px 0 0 14px}.l-circle.fs-l .fab,.l-pill.fs-l .fab{left:0;border-radius:0 14px 14px 0}",
+    ".l-circle .fab::before,.l-pill .fab::before{content:\"\";position:absolute;top:0;bottom:0;width:44px}.fs-r .fab::before{right:0}.fs-l .fab::before{left:0}",
+    ".l-circle.fs-r .badge,.l-pill.fs-r .badge{right:auto;left:-6px}.l-circle.fs-l .badge,.l-pill.fs-l .badge{right:-6px}",
+    ".fab{transition:opacity .2s}.away .fab:not(:focus-visible){opacity:0;pointer-events:none}}",
     "@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}",
     ".still *{animation:none!important}",
     "@media print{:host,.fh{display:none!important}}",
@@ -1967,7 +1973,7 @@
       wrap.classList.toggle("nofab", fab.hidden);
       fab.textContent = "";
       fab.appendChild(ic(S.open ? "close" : TH.icon));
-      if (TH.launcher !== "circle" && !S.open) fab.appendChild(h("span", { text: TH.label || t("launcher_tip") }));
+      if (TH.launcher !== "circle" && !S.open) fab.appendChild(h("span", { class: "t", text: TH.label || t("launcher_tip") }));
       var n = S.awaiting.length;
       if (!S.open && n > 0) fab.appendChild(badge);
       var label = n ? t("fab_wait", { n: n }) : TH.label || t("fab_tip");
@@ -1975,6 +1981,18 @@
       fab.setAttribute("aria-label", S.open ? t("close") : label);
       fab.setAttribute("aria-expanded", String(S.open));
     }
+    // Điện thoại: cuộn xuống để đọc thì nút lánh đi; cuộn lên hoặc tới cuối thì hiện lại (kiểu dáng ở CSS, .away).
+    var narrow = W.matchMedia ? W.matchMedia("(max-width:640px)") : null, scrollPos = new WeakMap();
+    if (fab && !opts.preview) on(document, "scroll", guard(function (e) {
+      if (!narrow || !narrow.matches || S.open) return;
+      var el = e.target === document ? document.scrollingElement || document.documentElement : e.target;
+      // Khung nhỏ (ô nhập, hộp chat, băng chuyền) cuộn thì không tính là đang đọc trang.
+      if (!el || el.scrollHeight - el.clientHeight < 40 || el.clientHeight < window.innerHeight * 0.4) return;
+      var y = el.scrollTop, y0 = scrollPos.get(el) || 0, end = y <= 0 || y + el.clientHeight >= el.scrollHeight - 4;
+      if (!end && Math.abs(y - y0) < 8) return;
+      scrollPos.set(el, y);
+      wrap.classList.toggle("away", !end && y > y0);
+    }), { capture: true, passive: true });
     function paintBadge() {
       if (badge) badge.textContent = S.awaiting.length > 99 ? "99+" : String(S.awaiting.length);
       if (badge) badge.hidden = !S.awaiting.length;
@@ -2016,6 +2034,7 @@
       scrim.hidden = !v || !modal;
       clearTimeout(closeTimer);
       wrap.classList.toggle("open", v);
+      wrap.classList.remove("away");
       paintFab();
       if (v) {
         hideSelBubble();
