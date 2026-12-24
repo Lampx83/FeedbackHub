@@ -285,9 +285,10 @@ try {
     const page = await fetch(`${HUB}/login`);
     // Trang trí ngày lễ: chỉ ở trang của hub, không đi theo widget nhúng ở ứng dụng khác.
     const deco = await fetch(`${HUB}/le-hoi.js`);
+    const decoOwn = await fetch(`${HUB}/le-hoi-rieng.js`);
     const loginHtml = await page.clone().text();
     const widgetFiles = (await Promise.all(["/widget.js", "/widget-preview.html"].map(async (u) => (await fetch(HUB + u)).text()))).join("");
-    ok(deco.status === 200 && /javascript/.test(deco.headers.get("content-type") || ""), "le-hoi.js tải được khi chưa đăng nhập", String(deco.status));
+    ok([deco, decoOwn].every((r) => r.status === 200 && /javascript/.test(r.headers.get("content-type") || "")), "le-hoi.js và le-hoi-rieng.js tải được khi chưa đăng nhập", `${deco.status} ${decoOwn.status}`);
     ok(/<script[^>]+le-hoi\.js/.test(loginHtml) && !widgetFiles.includes("le-hoi"), "trang trí có ở trang của hub, không có trong widget nhúng");
     ok(frame.status === 200 && frame.headers.get("x-frame-options") === "SAMEORIGIN" && frame.headers.get("content-security-policy") === "frame-ancestors 'self'" && page.headers.get("x-frame-options") === "DENY", "chỉ trang xem trước widget được nhúng khung, và chỉ cùng nguồn");
     await set({ theme: themeBefore, features: { typePicker: "select", titleField: true, bodyField: "optional", history: "below", afterSend: "stay", contactFields: "optional", intro: "", devices: "all", visibleRoles: [], showPaths: [], showPath: true, pushPrompt: true, pageRules: [] } });
