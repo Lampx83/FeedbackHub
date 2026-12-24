@@ -1,6 +1,8 @@
 /*
  * Bộ hình ngày lễ riêng của Feedback Hub: hòm thư góp ý. Dùng cùng le-hoi.js (tệp chung lo lịch bật tắt, thiệp, né nút).
  * Không treo dải trên đầu trang: chỉ một hòm thư đứng ở góc dưới, đổi áo theo từng dịp, và thư bay xuống.
+ * Tên hub đội mũ (mỗi dịp một kiểu). Riêng Noel: trang đổi sang đỏ bưu điện, có tuyết đọng ở khung đăng nhập và đầu bảng điều khiển.
+ * Bám vào data-hub-name, data-hub-head, data-login-card trong mã giao diện. Không đụng widget nhúng.
  */
 window.LE_HOI_RIENG = function (L) {
   var f = L.f, BLUE = "#2a55e0", LIGHT = "#5b80f5", DEEP = "#16307f";
@@ -76,11 +78,22 @@ window.LE_HOI_RIENG = function (L) {
   function make(o, rest) { return mix({ orn: orn(o), scene: scene(o), nutMau: ["#ffd66b", "#14265e"] }, rest); }
 
   var peach = L.bloom(20, 20, 8, "#ff9db4", "#c8324f", 5, 10, 0.44) + L.bloom(33, 15, 9, "#ffc3d0", "#c8324f", 5, 40, 0.44) + L.bloom(47, 18, 7, "#ff9db4", "#c8324f", 5, 0, 0.44) + "<path d='M8 28Q30 16 60 20' stroke='#5b3323' stroke-width='2' fill='none'/>";
+  var BAY = { kieu: "bay", svg: flying, w: 84, h: 56, wNho: 58, y: 0.14, doc: 0.78, giay: 11, song: 2, nhun: 16, sau: 1.5 };
+  // Tuyết đọng. Mỗi trang chỉ có một trong ba chỗ này: khung đăng nhập, thanh đầu trang điện thoại, đầu cột trái máy tính.
+  function dong(o, vao, h, hat) { return { kieu: "dong", lop: o === "chan" ? "nap" : "", o: o, vao: vao, w: 100, h: h, hNho: h, svg: function (g) { return L.tuyetDong(g, hat, false, o === "chan"); } }; }
+  var TUYET = [dong("chan", "[data-login-card]", 24, 38), dong("dau", "[data-topbar][data-hub-head]", 11, 12), dong("dau", "aside [data-hub-head]", 11, 5)];
+  // Đỏ bưu điện. Chỉ đổi biến màu; biểu đồ, trạng thái giữ nguyên. Nút chính đã đỏ nên báo lỗi và nút xóa chuyển cam nâu.
+  var DO = ":root{--brand:#b01c2b;--ring:rgba(176,28,43,.4);--bg:#faf5f3;--surface-2:#f6ecea;--line:#eadcda;--danger:#8a4300}" +
+    "[data-hub-head]{background:#861320;border-color:#861320}[data-hub-name]{position:relative}[data-hub-head]>[data-hub-name]{color:#fff}" +
+    "[data-hub-head] button[aria-expanded]{color:#ffe3df}[data-hub-head] button[aria-expanded]:hover{color:#fff;background:rgba(255,255,255,.16)}[data-hub-head] button[aria-expanded]>span{background:#ffd66b;color:#4a0d15}" +
+    ".bg-red-600{background:#8a4300}.bg-red-600:hover{background:#6f3600}[role=alert]{background:#fff0df;border-color:#e3b27a;color:#7a3b00}" +
+    "@media (prefers-color-scheme:dark){:root{--brand:#ff9a96;--brand-fg:#3a070d;--ring:rgba(255,154,150,.5);--bg:#130e0f;--surface:#1d1618;--surface-2:#292022;--line:#3a2d30;--danger:#ffb36b}" +
+    "[data-hub-head]{background:#7d1220;border-color:#7d1220}.bg-brand{background:#c4293a;color:#fff}.bg-red-600,.bg-red-600:hover{background:#ffb36b;color:#3b1d00}[role=alert]{background:rgba(255,179,107,.12);border-color:rgba(255,179,107,.45);color:#ffd0a3}}";
   var meadow = ["#6f9a55", "#4f7f45"];
   return {
     chung: {
-      garland: false, lop: [{ kieu: "bay", svg: flying, w: 84, h: 56, wNho: 58, y: 0.14, doc: 0.78, giay: 11, song: 2, nhun: 16, sau: 1.5 }], nut: ["Thả thư bay", "Send letters flying"],
-      css: ".o{width:92px;height:108px;bottom:0}.o.left{left:8px}.o.right{right:8px}" +
+      garland: false, lop: [BAY], logo: { vao: "[data-hub-name]", theo: 0.27, ax: 0, ay: 0.24, bx: 0.42, by: 0.66 }, nut: ["Thả thư bay", "Send letters flying"],
+      css: ".l-dong{overflow:hidden}.nap{border-radius:12px}.mu svg{filter:drop-shadow(0 0 .8px rgba(255,255,255,.9)) drop-shadow(0 1px 1px rgba(0,0,0,.25))}.o{width:92px;height:108px;bottom:0}.o.left{left:8px}.o.right{right:8px}" +
         ".thu{animation:tho 5s ease-in-out infinite}@keyframes tho{0%,70%,100%{transform:none}80%{transform:translate(-3px,-4px)}}" +
         ".canh{animation:vo .55s ease-in-out infinite alternate}@keyframes vo{from{transform:rotate(-7deg)}to{transform:rotate(20deg)}}" +
         "@media (max-width:640px){.o{width:64px;height:75px;bottom:0}.o.left{left:4px}.o.right{right:4px}}" +
@@ -90,7 +103,7 @@ window.LE_HOI_RIENG = function (L) {
       snow: true, label: "Hòm thư góp ý đầy thư dưới tuyết đêm Giáng sinh, bên cây thông treo bong bóng thoại", sky: ["#0c1740", "#27428c", "#e2a06a"], stars: true, ground: ["#d5e3f3", "#f7fbff"],
       back: house(270, 46, 58, "#3a4a86", "#22305f", 1) + house(322, 52, 76, "#46569a", "#22305f", 5), front: pine() + robin(226, 150)
     }, mix(fall("#a9c1e6", "#c3d5ef"), {
-      card: ["#14265e", "#ccd8f7"],
+      trang: DO, lop: [BAY].concat(TUYET), card: ["#7d1220", "#fbdfda"], nutMau: ["#ffd66b", "#4a0d15"],
       vi: { h: "Giáng sinh an lành", p: "Cảm ơn bạn đã đọc và trả lời từng góp ý. Chúc bạn một mùa lễ ấm áp." },
       en: { h: "Merry Christmas", p: "Thank you for reading and answering every message. Have a warm holiday." }
     })),

@@ -12,10 +12,12 @@ export default async function LoginPage() {
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">{hubName()}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight"><span data-hub-name>{hubName()}</span></h1>
           <p className="mt-1 text-sm text-muted">Đăng nhập để vào bảng điều khiển</p>
         </div>
-        <LoginForm googleClientId={googleClientId() || undefined} />
+        <div data-login-card>
+          <LoginForm googleClientId={googleClientId() || undefined} />
+        </div>
       </div>
       <ViewCounter {...viewCounterIds()} />
     </main>
