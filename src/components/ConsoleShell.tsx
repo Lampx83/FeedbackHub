@@ -94,7 +94,7 @@ export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, child
   return (
     <div className="min-h-dvh md:flex">
       {/* Thanh đầu trang trên điện thoại */}
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
+      <div data-topbar className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-4 py-2.5 md:hidden">
         <span className="font-semibold">{hubName}</span>
         <span className="flex items-center gap-1">
         {desktop ? null : <NotificationBell />}
@@ -116,7 +116,11 @@ export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, child
         {nav}
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      <main className="relative min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Mốc treo dây trang trí ngày lễ trên máy tính: chỉ phần nội dung, không đè cột bên trái (le-hoi.js) */}
+        <div data-topbar aria-hidden className="pointer-events-none absolute inset-x-0 -top-9 hidden h-9 md:block" />
+        {children}
+      </main>
     </div>
   );
 }
