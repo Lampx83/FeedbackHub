@@ -77,3 +77,8 @@ body {
     --series-2: #d95926;
   }
 }
+
+/* Trang trí ngày lễ (public/le-hoi.js) nằm lớp trên cùng: có hộp thoại hay khung thông báo mở thì ẩn hết để không đè lên nội dung. */
+:root:has([role="dialog"], [role="alertdialog"], dialog[open]) #le-hoi-root {
+  visibility: hidden !important;
+}

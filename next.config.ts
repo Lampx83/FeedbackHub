@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Trang trí ngày lễ: không đổi giữa các lần chuyển trang, khỏi hỏi lại máy chủ mỗi lần.
+        source: "/:file(le-hoi|le-hoi-rieng).js",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600" }],
+      },
+      {
         // Thư viện chụp trang nạp theo yêu cầu (import()) từ trang của ứng dụng khác nên cũng cần CORS mở.
         source: "/vendor/:path*",
         headers: [

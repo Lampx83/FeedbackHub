@@ -94,9 +94,11 @@ window.LE_HOI_RIENG = function (L) {
     chung: {
       garland: false, lop: [BAY], logo: { vao: "[data-hub-name]", theo: 0.27, ax: 0, ay: 0.24, bx: 0.42, by: 0.66 }, nut: ["Thả thư bay", "Send letters flying"],
       css: ".l-dong{overflow:hidden}.nap{border-radius:12px}.mu svg{filter:drop-shadow(0 0 .8px rgba(255,255,255,.9)) drop-shadow(0 1px 1px rgba(0,0,0,.25))}.o{width:92px;height:108px;bottom:0}.o.left{left:8px}.o.right{right:8px}" +
+        // Khi nép: chỉ thò ra trong lề trang (24px trở lên ở máy tính, 16px ở điện thoại), không chạm nội dung.
+        ".o.right.nep{transform:translateX(78px)}.o.left.nep{transform:translateX(-78px)}" +
         ".thu{animation:tho 5s ease-in-out infinite}@keyframes tho{0%,70%,100%{transform:none}80%{transform:translate(-3px,-4px)}}" +
         ".canh{animation:vo .55s ease-in-out infinite alternate}@keyframes vo{from{transform:rotate(-7deg)}to{transform:rotate(20deg)}}" +
-        "@media (max-width:640px){.o{width:64px;height:75px;bottom:0}.o.left{left:4px}.o.right{right:4px}}" +
+        "@media (max-width:640px){.o{width:64px;height:75px;bottom:0}.o.left{left:4px}.o.right{right:4px}.o.right.nep{transform:translateX(54px)}.o.left.nep{transform:translateX(-54px)}}.o.nep:hover,.o.nep:focus-visible{transform:none}" +
         "@media (prefers-reduced-motion:reduce){.thu,.canh{animation:none}}"
     },
     noel: make({
