@@ -363,9 +363,9 @@ server.registerTool(
     title: "Đặt trạng thái",
     description:
       "Chuyển trạng thái góp ý. Giá trị: reviewing (đang làm), awaiting_user (hỏi lại người gửi), done (xong), rejected (không thực hiện), pending (trả về hàng đợi). " +
-      "QUY TẮC: (1) 'done' CHỈ khi thay đổi đã THẬT SỰ lên (đã áp dụng/đã duyệt) — chưa lên thì để reviewing hoặc nói rõ trong note là đang chờ duyệt; " +
+      "QUY TẮC: (1) 'done' khi thay đổi đã THẬT SỰ lên (đã áp dụng/đã duyệt), hoặc góp ý chỉ hỏi và đã được trả lời đủ — chưa lên thì để reviewing hoặc nói rõ trong note là đang chờ duyệt; " +
       "nếu là góp ý nội dung (kind content) mà dự án không cho tự áp dụng thì CHỈ đề xuất bản sửa trong tin nhắn chờ người có chuyên môn duyệt, đừng tự sửa/đặt done. " +
-      "(2) Mơ hồ hoặc cần thêm thông tin → 'awaiting_user' KÈM message là câu hỏi CỤ THỂ (không hỏi vu vơ kiểu 'bạn muốn gì?'). " +
+      "(2) Mơ hồ hoặc cần thêm thông tin → 'awaiting_user' KÈM message là câu hỏi CỤ THỂ (không hỏi vu vơ kiểu 'bạn muốn gì?'). Chỉ trả lời một câu hỏi, đã trả lời đủ → 'done', đừng để người gửi 'chờ trả lời' khi không hỏi họ gì. " +
       "(3) 'rejected' phải kèm note nêu lý do tử tế. (4) note ≤ 500 ký tự, hiện cho người gửi, viết dễ hiểu. " +
       "expected_string: chuỗi chữ người ta nhìn thấy được sau khi thay đổi lên (để kiểm chứng), nếu có.",
     inputSchema: {
@@ -388,7 +388,8 @@ server.registerTool(
         ...(expected_string ? { fields: { expectedString: expected_string } } : {}),
       },
     });
-    return ok(`Đã đặt trạng thái: ${data.feedback?.status ?? to}.`);
+    const noAsk = to === "awaiting_user" && !message.includes("?") ? " LƯU Ý: tin vừa gửi không có câu hỏi nào nên người gửi không biết phải trả lời gì. Nếu không cần họ trả lời để làm tiếp thì đặt lại 'done'." : "";
+    return ok(`Đã đặt trạng thái: ${data.feedback?.status ?? to}.${noAsk}`);
   }),
 );
 
@@ -464,8 +465,9 @@ server.registerPrompt(
    - Nếu có cờ "người gửi đã bấm DỪNG" hoặc planApproval=requested chưa duyệt: không sửa gì; với planApproval thì trình kế hoạch (sẽ đụng gì, làm gì, rủi ro) bằng hub_reply rồi đặt awaiting_user.
 
 3. Phân loại.
-   - Rõ và khả thi → làm. - Mơ hồ → hub_set_status awaiting_user KÈM câu hỏi CỤ THỂ (đưa 2–3 lựa chọn nếu được). - Trùng góp ý khác (xem mục "Góp ý tương tự" của hub_get_feedback) → nói rõ trùng cái nào.
-   - Ngoài phạm vi hoặc không nên làm → rejected kèm lý do tử tế. - Chạm vùng nhạy cảm (đăng nhập/phân quyền, dữ liệu cá nhân, xoá dữ liệu, bảo mật) → awaiting_user, hỏi người phụ trách.
+   - Rõ và khả thi → làm. - Chỉ hỏi hoặc nhận xét, không cần sửa gì → trả lời bằng hub_reply rồi đặt done (xem mục 6). - Mơ hồ → hub_set_status awaiting_user KÈM câu hỏi CỤ THỂ (đưa 2–3 lựa chọn nếu được). - Trùng góp ý khác (xem mục "Góp ý tương tự" của hub_get_feedback) → nói rõ trùng cái nào.
+   - Ngoài phạm vi hoặc không nên làm → rejected kèm lý do tử tế. - Chạm vùng nhạy cảm (đăng nhập/phân quyền, dữ liệu cá nhân, xoá dữ liệu, bảo mật) → awaiting_user, hỏi người phụ trách. Khi đó đừng viết "đã sửa": nói rõ chưa thay đổi gì và đang chờ ai.
+   - awaiting_user CHỈ khi không làm tiếp được nếu thiếu câu trả lời của người gửi hoặc cần người phụ trách quyết. Đã trả lời hay làm xong mà chỉ mời thêm thì đặt done; người gửi nhắn lại lúc nào cũng được.
 
 4. NHẬN VIỆC trước khi làm: hub_claim. Nếu báo 409 (đã có bên khác giữ) thì ĐỪNG làm góp ý đó, chuyển sang cái khác.
    Ngay sau khi nhận, ghi 1–2 dòng hub_progress nói bạn hiểu yêu cầu là gì và định sửa ở đâu. Trong lúc làm ghi thêm các bước ngắn.
@@ -477,9 +479,11 @@ server.registerPrompt(
 
 6. BÁO KẾT QUẢ cho người gửi bằng hub_reply, như nói với đồng nghiệp KHÔNG rành kỹ thuật:
    nói rõ đã đổi cái gì và ở màn hình nào, điều họ tự kiểm chứng được. Cấm tiếng lóng (build, commit, deploy, branch, tên tệp mã nguồn, mã lỗi). Đừng tự hứa thời gian. Xưng "tôi" (tên hiện cho người gửi là "AI Agent"); không xưng "em", "thầy", "anh/chị" cho mình và không mượn danh một người cụ thể.
+   Người gửi viết ngôn ngữ nào thì trả lời ngôn ngữ đó. Trả lời câu hỏi thì nói thẳng điều được hỏi ngay câu đầu; trang đang mở là ngữ cảnh, không phải ranh giới: khái niệm nền, cách dùng Excel, cách nơi khác thường làm thì trả lời đủ bằng kiến thức chung.
+   Điều thuộc về ứng dụng thì phải đọc mã nguồn/tài liệu rồi mới nói; ngày hạn, số liệu, quy định không tìm thấy thì nói không có thông tin và chỉ nơi hỏi, KHÔNG đoán. Họ hiểu sai thì chỉ đúng chỗ, đừng hùa theo. Hỏi tiếp thì đừng lặp lại câu cũ.
 
 7. ĐẶT TRẠNG THÁI bằng hub_set_status, trung thực:
-   - done: CHỈ khi thay đổi đã thật sự lên/được áp dụng; kèm note ≤ 500 ký tự nói đã làm gì (và expected_string nếu có chuỗi nhìn thấy được).
+   - done: CHỈ khi thay đổi đã thật sự lên/được áp dụng, hoặc góp ý chỉ hỏi và đã được trả lời đủ; kèm note ≤ 500 ký tự nói đã làm gì (và expected_string nếu có chuỗi nhìn thấy được).
    - Mới chỉ viết xong, chờ người duyệt/triển khai → giữ reviewing và nói rõ "đang chờ duyệt" trong tin nhắn, đừng đặt done.
    - Cần hỏi lại → awaiting_user + câu hỏi cụ thể. - Không làm → rejected + lý do. Lỗi/build đỏ → nói thật, đừng báo xong.
 

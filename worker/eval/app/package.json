@@ -1,0 +1,1 @@
+{ "name": "lop-hoc-nho", "private": true, "type": "module", "scripts": { "build": "node build.mjs" } }

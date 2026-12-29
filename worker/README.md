@@ -9,6 +9,7 @@ hub-worker.mjs      worker tất định: khoá, claim, chạy agent, kiểm ph�
 hub-cli.mjs         CLI cho AGENT nói chuyện với hub (agent không có quyền DB)
 prompt.vi.md        mẫu prompt cho agent ({{placeholder}}); ghi đè bằng "promptFile"
 worker.config.example.json
+eval/               bộ kiểm hồi quy cho câu trả lời của AI (chạy claude thật trên hub giả, tốn token)
 test.mjs            kiểm thử trọn vòng với agent giả (KHÔNG chạy claude thật, KHÔNG deploy thật)
 ```
 

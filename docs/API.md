@@ -172,7 +172,7 @@ Máy tự lập góp ý (vd. phiếu rà soát nợ kỹ thuật). Cần dự á
 Chi tiết đầy đủ: góp ý, **toàn bộ** `messages`, `events`, `attachments`, kèm `project: { slug, mode, deliver }` và `similar: [{ id, title, kind, status, createdAt, score, lastReply }]` (tối đa 5 góp ý giống về chữ trong **cùng dự án**; chỉ là gợi ý, có thể không liên quan; khoá worker/reader ở dự án bật cổng duyệt chỉ thấy góp ý đã duyệt).
 
 ### `GET /machine/attention[?project=slug]`
-Việc nên làm trước, gấp nhất trước (≤ 50): `{ total, items: [{ id, project, title, kind, status, reason, since, days, why }] }`. `reason`: `replied` (người gửi nhắn sau câu trả lời của mình, kể cả vào góp ý đã xong trong 14 ngày), `urgent` (mức `urgent`/`high` chưa ai trả lời), `late` (chưa ai trả lời: lỗi/câu hỏi quá 1 ngày, còn lại quá 3 ngày). Phạm vi và cổng duyệt như các route đọc khác.
+Việc nên làm trước, gấp nhất trước (≤ 50): `{ total, items: [{ id, project, title, kind, status, reason, since, days, why }] }`. `reason`: `replied` (người gửi nhắn sau câu trả lời của mình, kể cả vào góp ý đã xong hoặc không thực hiện, trong 14 ngày), `urgent` (mức `urgent`/`high` chưa ai trả lời), `late` (chưa ai trả lời: lỗi/câu hỏi quá 1 ngày, còn lại quá 3 ngày). Phạm vi và cổng duyệt như các route đọc khác.
 
 ### `POST /machine/feedback/{id}/claim`
 Nhận việc **nguyên tử**. `200` nếu nhận được (hoặc `{ "resumed": true }` nếu chính bên đó đang giữ — làm tiếp sau khi tiến trình chết); `409` nếu đã có bên khác nhận hoặc không còn `pending`; `409` nếu khoá worker mà dự án ở `collect`.

@@ -26,11 +26,13 @@ test("người gửi nhắn sau câu trả lời của mình → bóng ở phía
   assert.equal(attentionFor(f({ createdAt: ago(9), chats: [said("user", 4), said("ai", 2)] }), NOW), null, "mình nói sau cùng thì thôi");
 });
 
-test("chờ người gửi, đã từ chối: không phải việc của mình", () => {
+test("chờ người gửi, đã từ chối mà không ai nhắn thêm: không phải việc của mình", () => {
   for (const status of ["awaiting_user", "rejected", "deploying"]) assert.equal(attentionFor(f({ status, kind: "bug", createdAt: ago(30) }), NOW), null);
 });
 
-test("nhắn thêm vào góp ý đã xong: chỉ nêu trong 14 ngày", () => {
+test("nhắn thêm vào góp ý đã đóng: chỉ nêu trong 14 ngày", () => {
+  assert.equal(attentionFor(f({ status: "rejected", chats: [said("ai", 5), said("user", 1)] }), NOW)?.reason, "replied");
+  assert.equal(attentionFor(f({ status: "rejected", chats: [said("user", 5), said("ai", 1)] }), NOW), null);
   assert.equal(attentionFor(f({ status: "done", chats: [said("ai", 5), said("user", 1)] }), NOW)?.reason, "replied");
   assert.equal(attentionFor(f({ status: "done", chats: [said("ai", 30), said("user", 20)] }), NOW), null);
 });
