@@ -1,0 +1,11 @@
+{
+  "sinhVien": [
+    { "ten": "Sinh viên Một", "chuyenCan": 9, "giuaKy": 7.5, "cuoiKy": 8, "daDuyet": true },
+    { "ten": "Sinh viên Hai", "chuyenCan": 10, "giuaKy": 6, "cuoiKy": 7, "daDuyet": false }
+  ],
+  "buoiHoc": [
+    { "ngay": "05/01/2027", "gio": "7:00", "phong": "P101", "noiDung": "Ôn tập" },
+    { "ngay": "22/12/2026", "gio": "7:00", "phong": "P101", "noiDung": "Mảng" },
+    { "ngay": "29/12/2026", "gio": "9:30", "phong": "P203", "noiDung": "Hàm" }
+  ]
+}
