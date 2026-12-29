@@ -11,7 +11,7 @@ export async function loadAttention(where: Prisma.FeedbackWhereInput, now = new 
       AND: [
         where,
         { source: { notIn: ["system", "import"] } },
-        { OR: [{ status: { in: ["pending", "reviewing"] } }, { status: "done", updatedAt: { gte: new Date(now.getTime() - DONE_REPLY_DAYS * 86_400_000) } }] },
+        { OR: [{ status: { in: ["pending", "reviewing"] } }, { status: { in: ["done", "rejected"] }, updatedAt: { gte: new Date(now.getTime() - DONE_REPLY_DAYS * 86_400_000) } }] },
       ],
     },
     orderBy: { createdAt: "desc" },

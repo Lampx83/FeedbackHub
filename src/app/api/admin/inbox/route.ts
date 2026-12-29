@@ -22,7 +22,7 @@ export type InboxReason = "approval" | "replied" | "check" | "stuck" | "stale" |
  *  • approval — chưa duyệt, dự án bật cổng duyệt (AI chưa được thấy);
  *  • check    — AI làm xong nhưng kiểm chứng trượt / sửa ngoài phạm vi / đã phải hoàn tác (trong 14 ngày);
  *  • stuck    — đang làm quá lâu (worker có thể treo);
- *  • replied  — người gửi vừa trả lời, đang chờ phía mình (kể cả nhắn thêm vào góp ý đã xong);
+ *  • replied  — người gửi vừa trả lời, đang chờ phía mình (kể cả nhắn thêm vào góp ý đã xong hoặc không thực hiện);
  *  • stale    — chờ nhận quá lâu dù đã được phép;
  *  • silent   — chờ người gửi trả lời đã lâu. Chỉ để biết, KHÔNG tính vào `total` (huy hiệu "Cần quyết định").
  * Mỗi mục kèm `manage` (tài khoản có được xử lý không) để giao diện ẩn nút. Câu hỏi thuần (kind=question) không vào đây.
@@ -69,7 +69,7 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "asc" }, take: CAP, select,
     }),
     prisma.feedback.findMany({
-      where: { projectId: { in: ids }, ...notQ, OR: [{ status: { in: ["pending", "reviewing", "awaiting_user"] } }, { status: "done", updatedAt: { gte: new Date(now - 14 * DAY) } }] },
+      where: { projectId: { in: ids }, ...notQ, OR: [{ status: { in: ["pending", "reviewing", "awaiting_user"] } }, { status: { in: ["done", "rejected"] }, updatedAt: { gte: new Date(now - 14 * DAY) } }] },
       orderBy: { updatedAt: "desc" }, take: 500,
       select: { ...select, priority: true, messages: { where: { kind: "chat" }, orderBy: { createdAt: "asc" }, select: { role: true, createdAt: true } } },
     }),

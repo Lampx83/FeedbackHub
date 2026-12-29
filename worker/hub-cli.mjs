@@ -159,6 +159,7 @@ try {
       if (!valid.includes(to)) die(`trạng thái phải là một trong: ${valid.join(", ")} (không đặt deploying — việc đó do worker lo).`);
       if (values.note && values.note.length > 500) die("--note tối đa 500 ký tự.");
       if (to === "awaiting_user" && !values.message) console.error("CẢNH BÁO: awaiting_user mà không kèm --message — người gửi sẽ không biết cần trả lời gì. Hãy gửi câu hỏi CỤ THỂ bằng `msg` hoặc --message.");
+      if (to === "awaiting_user" && values.message && !values.message.includes("?")) console.error("CẢNH BÁO: tin kèm theo không có câu hỏi nào — người gửi không biết phải trả lời gì. Nếu không cần họ trả lời để làm tiếp thì đặt lại `done`.");
       const message = values.message ? { role: "ai", kind: "chat", body: values.message } : undefined;
       const fields = values.expected ? { expectedString: values.expected } : undefined;
 

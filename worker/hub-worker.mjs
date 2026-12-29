@@ -531,7 +531,7 @@ async function runOnce() {
       log(`✗ Góp ý chọn '${provider}' nhưng cấu hình cục bộ thiếu providers.${provider} (hoặc tệp env không tồn tại) — không chạy.`);
       await report(id, "awaiting_user", {
         note: `Chọn mô hình "${provider}" nhưng máy chủ chưa được cài khoá cho nhà cung cấp này. Người phụ trách cần cấu hình rồi bạn trả lời để chạy lại, hoặc chọn mô hình khác.`,
-        message: { body: `Mình chưa chạy được vì mô hình bạn chọn ("${provider}") chưa được cài đặt trên máy chủ. Người phụ trách cần cài đặt trước; hoặc bạn có thể chọn mô hình khác rồi nhắn lại ở đây để mình làm tiếp.` },
+        message: { body: `Tôi chưa chạy được vì mô hình bạn chọn ("${provider}") chưa được cài đặt trên máy chủ. Người phụ trách cần cài đặt trước; hoặc bạn có thể chọn mô hình khác rồi nhắn lại ở đây để tôi làm tiếp.` },
       });
       return 0;
     }
@@ -553,7 +553,7 @@ async function runOnce() {
   const dirtyBefore = new Set(dirtyPaths().map((d) => d.file));
   log(`Mốc lùi ${prev}, nhánh gốc ${base}.`);
 
-  await say(id, "Trợ lý đã nhận việc này và đang đọc kỹ yêu cầu của bạn.", "progress");
+  await say(id, "Tôi đã nhận việc này và đang đọc kỹ yêu cầu của bạn.", "progress");
   // Đọc lại góp ý đầy đủ để biết nhánh thí nghiệm (hub phân lúc tạo); lỗi đọc → hành vi cũ, không chặn việc.
   const full = await getFeedback(id).catch(() => null);
   const built = buildPrompt(item, { name: q.data.project?.name || cfg.project }, base, { boundaries: hubW.boundaries, guidance: hubW.instructions }, full?.research || null);
@@ -656,12 +656,12 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
     return 0;
   };
 
-  if (run.spawnErr) return fail("loi", `Không chạy được agent: ${run.spawnErr.message}`, "Mình chưa làm được việc này vì có sự cố kỹ thuật ở phía máy chủ. Người phụ trách sẽ xử lý, bạn không cần làm gì thêm.");
+  if (run.spawnErr) return fail("loi", `Không chạy được agent: ${run.spawnErr.message}`, "Tôi chưa làm được việc này vì có sự cố kỹ thuật ở phía máy chủ. Người phụ trách sẽ xử lý, bạn không cần làm gì thêm.");
 
   // ── Không có commit mới ──
   if (!hasCommit) {
     if (declared && dirtyNew.length) {
-      return fail("chua-luu", "Trợ lý khai đã xong nhưng thay đổi chưa được lưu lại nên không áp dụng.", "Mình đã chuẩn bị xong nhưng bản sửa chưa được lưu lại đúng cách nên chưa áp dụng. Người phụ trách sẽ xem lại.");
+      return fail("chua-luu", "Trợ lý khai đã xong nhưng thay đổi chưa được lưu lại nên không áp dụng.", "Tôi đã chuẩn bị xong nhưng bản sửa chưa được lưu lại đúng cách nên chưa áp dụng. Người phụ trách sẽ xem lại.");
     }
     if (declared || status === "done") {
       shelveDirty("du", dirtyBefore);
@@ -677,7 +677,7 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
     }
     if (status === "reviewing" || status === "pending" || !status) {
       const why = run.timedOut ? "Trợ lý làm quá lâu nên bị dừng giữa chừng." : normalExit ? "Trợ lý kết thúc mà chưa ghi lại kết quả." : "Trợ lý gặp sự cố và bị ngắt giữa chừng.";
-      return fail("ngat", `${why} Chưa có thay đổi nào được áp dụng.`, `${why} Chưa có thay đổi nào được áp dụng vào hệ thống. Bạn có thể nhắn lại ở đây để mình thử làm lại, hoặc bổ sung thêm chi tiết cho rõ hơn.`);
+      return fail("ngat", `${why} Chưa có thay đổi nào được áp dụng.`, `${why.replace("Trợ lý", "Tôi")} Chưa có thay đổi nào được áp dụng vào hệ thống. Bạn có thể nhắn lại ở đây để tôi thử làm lại, hoặc bổ sung thêm chi tiết cho rõ hơn.`);
     }
     await report(id, status, {});
     return 0;
@@ -685,7 +685,7 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
 
   // ── Có commit mới: các điều kiện KHÔNG được giao ──
   if (!onBase || !ancestor) return fail("lech", "Trợ lý làm lệch khỏi nhánh gốc hoặc viết lại lịch sử nên không áp dụng.", "Bản sửa không được lưu đúng cách nên chưa áp dụng. Người phụ trách sẽ xem lại, bạn không cần làm gì thêm.");
-  if (protectedHit.length) return fail("bimat", `NGHIÊM TRỌNG: bản sửa đụng tệp được bảo vệ (${protectedHit.join(", ")}) nên không áp dụng.`, "Bản sửa này liên quan đến phần được bảo vệ của hệ thống nên mình không tự áp dụng. Người phụ trách sẽ xem lại.");
+  if (protectedHit.length) return fail("bimat", `NGHIÊM TRỌNG: bản sửa đụng tệp được bảo vệ (${protectedHit.join(", ")}) nên không áp dụng.`, "Bản sửa này liên quan đến phần được bảo vệ của hệ thống nên tôi không tự áp dụng. Người phụ trách sẽ xem lại.");
   if (status === "awaiting_user" || status === "rejected") {
     // Agent tự quyết không giao (vd. hỏi lại sau khi đã commit dở): giữ mã, không áp dụng, giữ nguyên trạng thái agent đặt.
     shelveDirty("du", dirtyBefore);
@@ -695,7 +695,7 @@ async function afterAgent({ id, prev, base, dirtyBefore, run, runStartedAt = new
     return 0;
   }
   if (!normalExit && !declared) {
-    return fail("ngat", run.timedOut ? "Trợ lý làm quá lâu nên bị dừng giữa chừng, bản sửa chưa được áp dụng." : "Trợ lý bị ngắt giữa chừng, bản sửa chưa được áp dụng.", "Mình chưa làm xong và bị ngắt giữa chừng nên chưa áp dụng thay đổi nào vào hệ thống. Bạn có thể nhắn lại ở đây để mình thử lại.");
+    return fail("ngat", run.timedOut ? "Trợ lý làm quá lâu nên bị dừng giữa chừng, bản sửa chưa được áp dụng." : "Trợ lý bị ngắt giữa chừng, bản sửa chưa được áp dụng.", "Tôi chưa làm xong và bị ngắt giữa chừng nên chưa áp dụng thay đổi nào vào hệ thống. Bạn có thể nhắn lại ở đây để tôi thử lại.");
   }
   shelveDirty("du", dirtyBefore);
   fb = (await getFeedback(id).catch(() => null)) || fb;
@@ -731,7 +731,7 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     const b = await runCmd(cfg.build, { timeoutSec: cfg.buildTimeoutSec, label: "dựng thử" });
     if (b.code !== 0) {
       log(`✗ ${id}: dựng thử THẤT BẠI.`);
-      return reject("-loi-dung", `Dựng thử thất bại${b.timedOut ? " (quá hạn)" : ""}: ${b.tail.replace(/\s+/g, " ").slice(-220)}`.slice(0, 380), "Mình đã viết xong phần sửa nhưng khi kiểm tra kỹ thuật thì chưa đạt nên không áp dụng vào hệ thống. Người phụ trách sẽ xem lại, bạn không cần làm gì thêm.");
+      return reject("-loi-dung", `Dựng thử thất bại${b.timedOut ? " (quá hạn)" : ""}: ${b.tail.replace(/\s+/g, " ").slice(-220)}`.slice(0, 380), "Tôi đã viết xong phần sửa nhưng khi kiểm tra kỹ thuật thì chưa đạt nên không áp dụng vào hệ thống. Người phụ trách sẽ xem lại, bạn không cần làm gì thêm.");
     }
   }
 
@@ -795,7 +795,7 @@ async function deliver({ id, prev, base, newSha, fb, declared, explainReceived =
     const b = await runCmd(cfg.backup, { timeoutSec: cfg.backupTimeoutSec, label: "sao lưu" });
     if (b.code !== 0) {
       log(`LỖI ${id}: sao lưu thất bại → KHÔNG triển khai. Giữ nguyên hệ thống đang chạy.`);
-      return reject("-khong-sao-luu", "Sao lưu dữ liệu thất bại nên đã dừng, hệ thống giữ nguyên.", "Mình đã làm xong nhưng bước sao lưu an toàn trước khi cập nhật gặp sự cố nên chưa áp dụng gì cả; hệ thống vẫn như cũ. Người phụ trách sẽ xử lý.");
+      return reject("-khong-sao-luu", "Sao lưu dữ liệu thất bại nên đã dừng, hệ thống giữ nguyên.", "Tôi đã làm xong nhưng bước sao lưu an toàn trước khi cập nhật gặp sự cố nên chưa áp dụng gì cả; hệ thống vẫn như cũ. Người phụ trách sẽ xử lý.");
     }
     log("Đã sao lưu.");
   } else log("CẢNH BÁO: cấu hình không có lệnh sao lưu — triển khai KHÔNG có sao lưu trước.");

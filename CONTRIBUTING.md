@@ -30,6 +30,7 @@ npm run test:embed      # kiểm thử bộ sinh mã nhúng ở tab "Khoá & nh�
 npm run smoke          # kiểm thử đầu-cuối API (hub phải đang chạy ở :3100; hub trong Docker: thêm SMOKE_HOOK_HOST=host.docker.internal)
 node worker/test.mjs   # kiểm thử worker (dùng hub giả, không tốn token)
 node mcp/test.mjs      # kiểm thử MCP
+# sửa worker/prompt.vi.md thì chạy thêm worker/eval (tốn token, xem worker/eval/README.md)
 ```
 
 Thay đổi API → cập nhật [docs/API.md](docs/API.md) **và** [docs/SPEC.md](docs/SPEC.md) nếu đụng khái niệm, rồi thêm bước vào `scripts/smoke.mjs`. Khi tài liệu và mã khác nhau, mã đúng và tài liệu cần sửa.
