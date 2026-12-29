@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { BASE_PATH, withBase } from "@/lib/base-path";
+import { HolidayPaint } from "@/components/HolidayPaint";
+import { withBase } from "@/lib/base-path";
 import { hubName } from "@/lib/env";
+import { holidayScript, holidaySkip } from "@/lib/holiday";
 import "./globals.css";
 
 // Đọc tên lúc chạy (HUB_NAME), không đóng băng lúc dựng.
@@ -12,16 +14,19 @@ export function generateMetadata(): Metadata {
 }
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2a55e0" };
 
-// Trang trí ngày lễ (public/le-hoi.js, tệp dùng chung nhiều hệ thống, đừng sửa ở đây; hình riêng của hub ở le-hoi-rieng.js): để yên các màn hình trả lời góp ý và nhập liệu.
-const HOLIDAY_SKIP = `^${BASE_PATH}/(inbox|board|keys|users|account|projects/[^/]+/settings)(/|$)`;
-
+// Trang trí ngày lễ: hình do public/le-hoi.js vẽ sau (tệp dùng chung nhiều hệ thống, đừng sửa ở đây; hình riêng của hub ở le-hoi-rieng.js);
+// màu trang do script trong <head> gắn dấu data-mua trước lần vẽ đầu (src/lib/holiday.ts, màu ở globals.css) nên <html> cần suppressHydrationWarning.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: holidayScript() }} />
+      </head>
       <body className="min-h-dvh">
+        <HolidayPaint />
         {children}
         <script src={withBase("/le-hoi-rieng.js")} defer />
-        <script src={withBase("/le-hoi.js")} defer data-skip={HOLIDAY_SKIP} data-header="[data-topbar]" data-corner="right" />
+        <script src={withBase("/le-hoi.js")} defer data-skip={holidaySkip()} data-header="[data-topbar]" data-corner="right" />
       </body>
     </html>
   );
