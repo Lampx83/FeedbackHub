@@ -4,6 +4,7 @@ import { processCreate } from "@/lib/analysis-schema";
 import { dup409, fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { normCode } from "@/lib/process";
+import { reviewBadges } from "@/lib/review-db";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ slug: string }> };
@@ -12,11 +13,12 @@ type Ctx = { params: Promise<{ slug: string }> };
 export async function GET(_req: Request, { params }: Ctx) {
   const a = await requireAnalysisApi((await params).slug, "view", "processTable");
   if (!a.ok) return a.response;
-  const [processes, functions] = await Promise.all([
+  const [processes, functions, reviews] = await Promise.all([
     loadProcesses(a.projectId),
     prisma.testFunction.findMany({ where: { projectId: a.projectId, archivedAt: null }, orderBy: [{ position: "asc" }, { code: "asc" }], select: { id: true, code: true, name: true } }),
+    reviewBadges(a.projectId),
   ]);
-  return json({ processes, functions, canWrite: allows(a.role, "write"), canComment: allows(a.role, "comment") });
+  return json({ processes, functions, reviews, canWrite: allows(a.role, "write"), canComment: allows(a.role, "comment") });
 }
 
 export const POST = dup409(async (req: Request, { params }: Ctx) => {

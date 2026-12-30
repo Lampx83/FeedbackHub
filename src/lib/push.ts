@@ -60,6 +60,17 @@ export async function pushToAdmins(
   await deliverPush(subs, payload);
 }
 
+/** Đẩy một tin tới đúng những người được nêu, nếu họ còn quyền với dự án. Nền, lỗi bị nuốt. `path` là đường dẫn trong bảng điều khiển. */
+export async function pushToPeople(project: Pick<Project, "id" | "name">, adminIds: string[], msg: { title: string; body: string; path: string; tag: string }) {
+  if (!pushConfigured() || !adminIds.length) return;
+  const subs = await prisma.pushSubscription.findMany({
+    where: { adminId: { in: adminIds }, admin: { disabled: false, OR: [{ superAdmin: true }, { memberships: { some: { projectId: project.id } } }] } },
+    select: { id: true, endpoint: true, p256dh: true, auth: true },
+    take: 200,
+  });
+  await deliverPush(subs, JSON.stringify({ title: clip(`${msg.title} · ${project.name}`, 100), body: clip(msg.body, 300), url: withBase(msg.path), tag: msg.tag }));
+}
+
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
 
 /** Bảng đăng ký cần dọn khi thiết bị đã huỷ: của quản trị viên hay của người góp ý. */
