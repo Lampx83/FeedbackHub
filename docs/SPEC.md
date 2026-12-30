@@ -184,9 +184,24 @@ Tách khỏi `adminRoles` (vai trò của người dùng cuối trong ứng dụ
 - **Sửa, thùng rác, xoá hẳn** là quyền của quản trị dự án (`manager`/toàn hub): sửa tiêu đề, mô tả, loại, mức ưu tiên; bỏ góp ý vào **thùng rác** (`Feedback.deletedAt`) — ẩn khỏi MỌI truy vấn thường ngay ở lớp Prisma (`src/lib/prisma.ts`), nên bảng, thống kê và cả worker/MCP không thấy và không xử lý được; khôi phục hoặc xoá hẳn (không hoàn tác, kèm tệp đính kèm) ở trang Thùng rác. Máy không có đường nào tới các việc này. Mọi việc ghi vào `AuditLog`.
 - **Điều phối yêu cầu (BA)** là vai trò `analyst` trên từng dự án, nằm giữa `viewer` và `manager`: tạo yêu cầu chỉnh sửa và trả lời, nhưng duyệt, đổi trạng thái và cài đặt vẫn thuộc `manager` — người viết yêu cầu không tự duyệt yêu cầu của mình qua đường này.
 
+- **Rà soát nghiệp vụ** (`reviewer`): như `viewer`, thêm trao đổi và trả lời điểm cần xác nhận ở bảng quy trình; không sửa bảng.
+- **Người kiểm thử** (`tester`): như `reviewer`, thêm ghi kết quả kiểm **của chính mình**. BA và quản trị dự án cũng ghi được kết quả của chính họ.
+
 Mọi route `/api/admin/**` kiểm quyền theo dự án (xem [API.md §3](API.md)); dự án không được gán trả 404. Khoá tài khoản (`disabled`) và đổi/đặt lại mật khẩu (`sessionsValidAfter`) huỷ phiên đang mở ngay. Hub luôn giữ ≥ 1 quản trị toàn hub hoạt động.
 
 Tự động hoá (CLI, script, Claude Code) dùng **token cá nhân** `fhk_a_…` (bảng `AdminToken`, cấp ở trang *Tài khoản của tôi*) thay vì mật khẩu: cùng quyền với chủ tài khoản, có hạn, thu hồi được; việc cấp/thu hồi token và đổi mật khẩu chỉ làm được qua phiên đăng nhập.
+
+### 5.3a Quy trình nghiệp vụ và kiểm thử
+
+Phần nội bộ của bảng điều khiển, bật riêng từng dự án (`features.processTable`, `features.testing`, mặc định tắt, không có trong cấu hình công khai). Hộp góp ý không đổi.
+
+Chuỗi dữ liệu: `BizProcess → BizStep ↔ TestFunction → TestCase`, `TestRound → TestTester → TestResult → Feedback`.
+
+- **Kết quả kiểm là phán quyết của người:** mỗi người chỉ ghi được kết quả của mình; token cá nhân (AI) bị từ chối 403, cũng như khi trả lời điểm cần xác nhận. Nhập Excel đánh dấu `imported`, không đè kết quả người kiểm đã tự ghi.
+- **Trạng thái chức năng** lấy kết quả mới nhất của từng người: đều đạt là `pass`, vừa đạt vừa chưa là `partial`. "Đã có chức năng" mà chưa ai kết luận thì vẫn là chưa kiểm. Chức năng `out_of_scope` không tính vào tiến độ.
+- **Cần kiểm lại:** chức năng chuyển `fixed` (sửa tay, hoặc góp ý gắn với kết quả kiểm chuyển `done`) thì người từng báo chưa đạt phải kiểm lại; kiểm lại vẫn chưa đạt, hoặc góp ý được mở lại, thì chức năng về `open`. Bước nghiệp vụ đổi vai trò, việc, vào/ra, thời hạn hay bước tiếp thì các kết quả kiểm trước đó được nhắc xem lại.
+- **Sơ đồ** vẽ từ bảng. Chưa bước nào khai bước tiếp thì chỉ nối trong từng vai trò, không suy ra luồng giữa các vai trò.
+- Không xoá hẳn: `DELETE` chỉ đặt `archivedAt`.
 
 ### 5.3c Duyệt góp ý (cổng cho AI)
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requireProjectApi, requireSuperApi } from "@/lib/admin-access";
+import { allows, requireProjectApi, requireSuperApi } from "@/lib/admin-access";
 import { CLOSE_GRACE_DAYS } from "@/lib/followup";
 import { fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +27,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { signingSecretEnc, ...rest } = p;
   void signingSecretEnc;
   // Người chỉ xem không cần (và không được) thấy danh sách khoá của dự án.
-  if (a.role === "viewer" || a.role === "analyst") rest.keys = [];
+  if (!allows(a.role, "manage")) rest.keys = [];
   return json({ myRole: a.role, notify: projectNotify(p), mailConfigured: mailConfigured(), project: rest, warnings: contrastWarnings(parseTheme(p.theme).ok ? (p.theme as never) : {}) });
 }
 
@@ -46,6 +46,7 @@ const patch = z
       planApproval: z.boolean(), successCriteria: z.boolean(),
       models: z.array(z.object({ id: z.string().min(1).max(60), label: z.string().min(1).max(40) })).max(10),
       requireApproval: z.boolean(),
+      processTable: z.boolean(), testing: z.boolean(),
       followUp: z
         .object({ enabled: z.boolean(), remindDays: z.number().int().min(3).max(90), closeDays: z.number().int().min(10).max(365).nullable() })
         .refine((f) => f.closeDays === null || f.closeDays >= f.remindDays + CLOSE_GRACE_DAYS, { message: `Ngày tạm đóng phải sau ngày nhắc ít nhất ${CLOSE_GRACE_DAYS} ngày` }),

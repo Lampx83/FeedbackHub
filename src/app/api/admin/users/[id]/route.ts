@@ -1,6 +1,6 @@
 import { hash } from "bcryptjs";
 import { z } from "zod";
-import { requireSuperApi } from "@/lib/admin-access";
+import { requireSuperApi, type Role } from "@/lib/admin-access";
 import { sessionCutoff } from "@/lib/admin-session";
 import { membershipsSchema, otherActiveSupers, passwordSchema, resolveMemberships, userSelect } from "@/lib/accounts";
 import { fail, json, readBody } from "@/lib/http";
@@ -38,7 +38,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (losesSuper && (await otherActiveSupers(id)) === 0) return fail(400, "Hub phải còn ít nhất một quản trị toàn hub đang hoạt động");
 
   const willBeSuper = v.superAdmin ?? target.superAdmin;
-  let rows: { projectId: string; role: "manager" | "analyst" | "viewer" }[] | null = null;
+  let rows: { projectId: string; role: Role }[] | null = null;
   if (v.memberships !== undefined) {
     const m = await resolveMemberships(willBeSuper ? [] : v.memberships);
     if (!m.ok) return fail(400, m.error);

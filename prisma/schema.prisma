@@ -152,6 +152,12 @@ model Project {
   optOuts  ResearchOptOut[]
 
   reporterPushSubs ReporterPushSubscription[]
+
+  processes  BizProcess[]
+  steps      BizStep[]
+  bizNotes   BizNote[]
+  functions  TestFunction[]
+  testRounds TestRound[]
 }
 
 /// Người gửi đề nghị không dùng dữ liệu của mình cho nghiên cứu (điều 6 của điều khoản nghiên cứu). Góp ý của họ vẫn
@@ -369,4 +375,232 @@ model AuditLog {
 
   @@index([projectSlug, createdAt])
   @@index([targetId])
+}
+
+// ── Phân tích nghiệp vụ và kiểm thử (docs/SPEC.md) ───────────────────────────────────────────────
+
+/// Quy trình nghiệp vụ (một mục trong bảng quy trình của nhóm BA).
+model BizProcess {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// Số mục trong bảng, vd. "10", "12A".
+  code        String
+  name        String
+  /// Nhóm lớn, vd. "TUYỂN SINH".
+  section     String?
+  description String?
+  inputs      String?
+  outputs     String?
+  deadline    String?
+  rules       String?
+  /// Hiện trạng công nghệ thông tin đang áp dụng.
+  itStatus    String?
+  /// keep | edit | add | remove
+  mark        String  @default("keep")
+  source      String?
+  /// Ghi nhận bằng lời về mức đáp ứng của hệ thống (nhập từ Excel).
+  systemNote  String?
+  position    Int     @default(0)
+
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  steps BizStep[]
+  notes BizNote[]
+
+  @@unique([projectId, code])
+}
+
+model BizStep {
+  id        String     @id @default(cuid())
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  processId String
+  process   BizProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  /// Mã bước, vd. "KV01". Rỗng khi bảng gốc chưa đánh mã.
+  code       String?
+  /// Vai trò làm bước này.
+  actor      String
+  /// Thao tác, viết ngắn; phần dài ở `detail`.
+  action     String
+  detail     String?
+  input      String?
+  output     String?
+  deadline   String?
+  /// Mã các bước tiếp theo do người khai. Rỗng = chỉ suy từ thứ tự trong bảng.
+  nextCodes  String[]
+  /// Mã bước quay về khi không đạt / bị từ chối.
+  rejectTo   String?
+  /// keep | edit | add | remove
+  mark       String   @default("keep")
+  source     String?
+  systemNote String?
+  position   Int      @default(0)
+
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  notes     BizNote[]
+  revisions BizRevision[]
+  functions TestFunction[] @relation("StepFunctions")
+
+  @@index([projectId])
+  @@index([processId, position])
+}
+
+/// Trao đổi (comment) hoặc điểm cần xác nhận (question) ở một quy trình hoặc một bước.
+model BizNote {
+  id        String     @id @default(cuid())
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  processId String
+  process   BizProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+  stepId    String?
+  step      BizStep?   @relation(fields: [stepId], references: [id], onDelete: Cascade)
+
+  /// comment | question
+  kind       String    @default("comment")
+  body       String
+  authorName String
+  authorId   String?
+  /// Ai phải trả lời (question).
+  askWho     String?
+  answer     String?
+  answeredBy String?
+  answeredAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([projectId, kind])
+  @@index([processId])
+}
+
+/// Lịch sử sửa bước: chỉ các trường đã đổi, { trường: [trước, sau] }.
+model BizRevision {
+  id        String   @id @default(cuid())
+  stepId    String
+  step      BizStep  @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  byName    String
+  changes   Json
+  createdAt DateTime @default(now())
+
+  @@index([stepId, createdAt])
+}
+
+/// Chức năng của hệ thống được kiểm thử.
+model TestFunction {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// Vd. "F01.04".
+  code        String
+  name        String
+  /// Nhóm chức năng, vd. "F01".
+  groupName   String?
+  /// Tài khoản/vai trò dùng để kiểm.
+  accounts    String?
+  description String?
+  /// open | fixing | fixed | out_of_scope — phía phát triển.
+  devState    String    @default("open")
+  devReply    String?
+  howToCheck  String?
+  fixedAt     DateTime?
+  position    Int       @default(0)
+
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  steps   BizStep[]    @relation("StepFunctions")
+  cases   TestCase[]
+  results TestResult[]
+
+  @@unique([projectId, code])
+}
+
+model TestCase {
+  id         String       @id @default(cuid())
+  functionId String
+  function   TestFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  title      String
+  account    String?
+  steps      String
+  expected   String
+  position   Int          @default(0)
+  archivedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([functionId, position])
+}
+
+model TestRound {
+  id        String    @id @default(cuid())
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  note      String?
+  dueAt     DateTime?
+  closedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  testers TestTester[]
+  results TestResult[]
+
+  @@unique([projectId, name])
+}
+
+/// Người kiểm trong một đợt. `adminId` rỗng khi mới nhập tên từ Excel, chưa gắn tài khoản.
+model TestTester {
+  id      String    @id @default(cuid())
+  roundId String
+  round   TestRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  name    String
+  adminId String?
+
+  results TestResult[]
+
+  @@unique([roundId, name])
+  @@unique([roundId, adminId])
+}
+
+/// Kết quả của MỘT người kiểm cho một chức năng trong một đợt. Phán quyết của người: máy không ghi được.
+model TestResult {
+  id         String       @id @default(cuid())
+  roundId    String
+  round      TestRound    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  functionId String
+  function   TestFunction @relation(fields: [functionId], references: [id], onDelete: Cascade)
+  testerId   String
+  tester     TestTester   @relation(fields: [testerId], references: [id], onDelete: Cascade)
+
+  /// yes | partial | no — hệ thống đã có chức năng này chưa.
+  presence      String?
+  /// pass | fail | blocked
+  verdict       String?
+  missingData   String?
+  missingAction String?
+  errorText     String?
+  suggestion    String?
+  note          String?
+  /// { [caseId]: "pass" | "fail" | "blocked" }
+  caseChecks    Json?
+  /// Các lần đánh giá trước: [{ at, presence, verdict, note }].
+  history       Json     @default("[]")
+  /// Nhập từ Excel (người kiểm chưa tự ghi trên hub).
+  imported      Boolean  @default(false)
+  feedbackId    String?
+  checkedAt     DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([testerId, functionId])
+  @@index([roundId])
+  @@index([functionId])
+  @@index([feedbackId])
 }

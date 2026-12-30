@@ -36,6 +36,9 @@ export type Features = WidgetFeatures & {
    * lời chèn lệnh) không bao giờ tới AI. Khoá operator vẫn thấy tất cả.
    */
   requireApproval: boolean;
+  /** Bảng quy trình nghiệp vụ và phần kiểm thử (đợt kiểm, ma trận) trên bảng điều khiển. Nội bộ: KHÔNG đưa ra cấu hình công khai. */
+  processTable: boolean;
+  testing: boolean;
   /**
    * Quy tắc tự duyệt (chỉ có nghĩa khi requireApproval bật): góp ý của người có `role` (trong token) thuộc danh sách này
    * được duyệt ngay lúc gửi, ghi nhận là "tự động" trong nhật ký. Do quản trị dự án đặt; máy không đặt được. Rỗng = tắt.
@@ -66,6 +69,8 @@ export const DEFAULT_FEATURES: Features = {
   selectionRoles: [],
   hidePaths: [],
   requireApproval: false,
+  processTable: false,
+  testing: false,
   autoApproveRoles: [],
   followUp: DEFAULT_FOLLOW_UP,
   worker: DEFAULT_WORKER,
@@ -91,7 +96,7 @@ export function publicConfig(p: Project) {
     types: projectTypes(p),
     // Cấu hình AI-dev là nội bộ (hướng dẫn, ranh giới) — widget không cần, không để lộ.
     // Duyệt kế hoạch chỉ có ở dự án "Làm ngay" (xem lib/approval) — widget không hiện ô chọn ở dự án chỉ thu nhận.
-    features: (({ worker: _w, followUp: _u, ...f }) => ({ ...f, planApproval: f.planApproval && p.mode === "execute" }))(projectFeatures(p)),
+    features: (({ worker: _w, followUp: _u, processTable: _p, testing: _t, ...f }) => ({ ...f, planApproval: f.planApproval && p.mode === "execute" }))(projectFeatures(p)),
     theme: theme.ok ? theme.value : {},
     /** Chỉ thông báo đồng ý nghiên cứu (phiên bản, liên kết); KHÔNG lộ thí nghiệm/nhánh/muối. null = không bật. */
     research: publicResearch(parseResearch(p.research)),

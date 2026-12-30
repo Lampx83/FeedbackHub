@@ -28,3 +28,15 @@ export async function readBody<S extends ZodType>(
   }
   return { ok: true, value: r.data };
 }
+
+/** Hai người ghi cùng lúc đụng ràng buộc duy nhất: trả 409 có hướng dẫn, thay vì 500. */
+export function dup409<A extends unknown[]>(handler: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      return await handler(...args);
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code === "P2002") return fail(409, "Vừa có người ghi cùng lúc. Tải lại rồi thử lại.");
+      throw e;
+    }
+  };
+}

@@ -815,6 +815,101 @@ try {
   const vt = await call("POST", "/api/admin/me/tokens", { cookie: V.cookie, body: { label: "smoke-viewer-token", days: 1 } });
   const VT = vt.data.token;
   ok((await call("GET", `/api/admin/projects/${slug}`, { headers: { Authorization: `Bearer ${VT}` } })).status === 200 && (await call("PATCH", `/api/admin/projects/${slug}`, { headers: { Authorization: `Bearer ${VT}` }, body: { name: "Doi ten bang token" } })).status === 403, "token của người chỉ xem vẫn chỉ xem được (quyền theo chủ tài khoản)");
+  // ── quy trình nghiệp vụ và kiểm thử ──────────────────────────────────────────
+  {
+    const P = `/api/admin/projects/${slug}`;
+    ok((await call("GET", `${P}/process`, { cookie })).status === 404 && (await call("GET", `${P}/testing`, { cookie })).status === 404, "chưa bật thì API quy trình, kiểm thử trả 404");
+    ok((await call("PATCH", P, { cookie, body: { features: { processTable: true, testing: true } } })).status === 200, "bật bảng quy trình và kiểm thử");
+    const cfgPub = await call("GET", `/api/v1/config?project=${slug}`);
+    ok(cfgPub.status === 200 && !/processTable|"testing"/.test(JSON.stringify(cfgPub.data)), "cấu hình công khai không lộ hai phần nội bộ");
+    const person = async (role, n) => {
+      const email = `smoke-${role}${n}-${slug}@example.com`;
+      const c = await mk(email, `Smoke ${role} ${n}`, [{ slug, role }]);
+      return { status: c.status, cookie: (await loginAs(email, PW)).cookie };
+    };
+    const [T1, T2, RV, BA] = [await person("tester", 1), await person("tester", 2), await person("reviewer", 1), await person("analyst", 9)];
+    ok([T1, T2, RV, BA].every((x) => x.status === 201 && x.cookie), "tạo tài khoản kiểm thử, rà soát, BA");
+    ok((await call("GET", P, { cookie: T1.cookie })).data.project?.keys?.length === 0, "người kiểm thử không thấy khoá của dự án");
+    const pr = await call("POST", `${P}/process`, { cookie: BA.cookie, body: { code: "1", name: "Mượn sách" } });
+    ok(pr.status === 201, "BA thêm quy trình", JSON.stringify(pr.data));
+    ok((await call("POST", `${P}/process`, { cookie: BA.cookie, body: { code: " 1 ", name: "Trùng" } })).status === 409, "mã quy trình trùng bị chặn");
+    ok((await call("POST", `${P}/process`, { cookie: RV.cookie, body: { code: "2", name: "x" } })).status === 403, "người rà soát không sửa được bảng");
+    const fnR = await call("POST", `${P}/functions`, { cookie: BA.cookie, body: { code: "F01.01", name: "Đăng ký mượn", howToCheck: "Bấm Đăng ký" } });
+    ok(fnR.status === 201, "BA thêm chức năng", JSON.stringify(fnR.data));
+    const F = fnR.data.id;
+    const st1 = await call("POST", `${P}/steps`, { cookie: BA.cookie, body: { processId: pr.data.id, code: "A1", actor: "Người mượn", action: "Đăng ký", functionIds: [F] } });
+    const st2 = await call("POST", `${P}/steps`, { cookie: BA.cookie, body: { processId: pr.data.id, code: "A2", actor: "Thủ thư", action: "Duyệt" } });
+    ok(st1.status === 201 && st2.status === 201, "thêm bước, nối chức năng");
+    await call("PATCH", `${P}/steps/${st2.data.id}`, { cookie: BA.cookie, body: { move: "up" } });
+    const tree = await call("GET", `${P}/process`, { cookie: RV.cookie });
+    ok(tree.data.processes?.[0]?.steps.map((s) => s.code).join() === "A2,A1" && tree.data.canWrite === false && tree.data.canComment === true, "đổi thứ tự bước; người rà soát xem được");
+    const nt = await call("POST", `${P}/notes`, { cookie: BA.cookie, body: { processId: pr.data.id, stepId: st1.data.id, kind: "question", body: "Mượn tối đa mấy cuốn?" } });
+    ok(nt.status === 201 && (await call("POST", `${P}/notes`, { cookie: V.cookie, body: { processId: pr.data.id, body: "x" } })).status === 403, "nêu điểm cần xác nhận; người chỉ xem không viết được");
+    const bearer = { Authorization: `Bearer ${AT}` };
+    ok((await call("PATCH", `${P}/notes/${nt.data.id}`, { headers: bearer, body: { answer: "5" } })).status === 403, "AI (token) không được trả lời thay điểm cần xác nhận");
+    ok((await call("PATCH", `${P}/notes/${nt.data.id}`, { cookie: RV.cookie, body: { answer: "5 cuốn" } })).status === 200, "người rà soát trả lời điểm cần xác nhận");
+    const rd = await call("POST", `${P}/rounds`, { cookie: BA.cookie, body: { name: "Đợt 1", dueAt: "2030-01-31" } });
+    ok(rd.status === 201, "tạo đợt kiểm", JSON.stringify(rd.data));
+    const R = rd.data.id;
+    ok((await call("POST", `${P}/cases`, { cookie: BA.cookie, body: { functionId: F, title: "Đăng ký một cuốn", steps: "Bấm Đăng ký", expected: "Hiện phiếu" } })).status === 201, "thêm kịch bản");
+    const put = (cookie, body, headers) => call("PUT", `${P}/results`, { cookie, headers, body: { roundId: R, functionId: F, ...body } });
+    ok((await put(undefined, { verdict: "pass" }, bearer)).status === 403, "AI (token) không ghi được kết quả kiểm");
+    ok((await put(V.cookie, { verdict: "pass" })).status === 403 && (await put(RV.cookie, { verdict: "pass" })).status === 403, "người chỉ xem, người rà soát không ghi được kết quả kiểm");
+    ok((await put(T1.cookie, { verdict: "blocked" })).status === 400, "không kiểm được thì phải ghi lý do");
+    const f1 = await put(T1.cookie, { verdict: "fail", errorText: "Bấm không phản hồi", createFeedback: true });
+    const f2 = await put(T2.cookie, { verdict: "fail", note: "Tôi cũng bị", createFeedback: true });
+    ok(f1.data.feedback?.id && f2.data.feedback?.id === f1.data.feedback.id && f2.data.feedback.joined, "hai người báo chưa đạt: chung một góp ý", JSON.stringify([f1.data, f2.data]));
+    await put(T2.cookie, { verdict: "pass", note: "Máy tôi lỗi mạng" });
+    const tv = async () => (await call("GET", `${P}/testing`, { cookie: T1.cookie })).data;
+    let t0 = await tv();
+    ok(t0.functions[0].results.length === 2 && t0.functions[0].status === "partial" && t0.summary.conflict === 1 && t0.functions[0].results.find((r) => r.testerName.includes("2")).history.length === 1, "hai kết quả song song, thấy lệch ý, giữ lịch sử");
+    const fbId = f1.data.feedback.id;
+    const mv = await call("PATCH", `/api/admin/feedback/${fbId}`, { cookie, body: { status: "done", message: "Đã sửa nút Đăng ký" } });
+    t0 = await tv();
+    ok(mv.status === 200 && t0.functions[0].devState === "fixed" && t0.functions[0].results.filter((r) => r.recheck).length === 1 && t0.summary.recheck === 1, "góp ý xong: chỉ người từng báo chưa đạt phải kiểm lại", JSON.stringify([mv.status, mv.data, t0.functions[0].devState]));
+    await put(T1.cookie, { verdict: "fail", note: "Vẫn lỗi" });
+    t0 = await tv();
+    ok(t0.functions[0].devState === "open" && t0.summary.waitingDev === 1, "kiểm lại vẫn chưa đạt: trả về nhóm phát triển");
+    const back = await call("PATCH", `/api/admin/feedback/${fbId}`, { cookie, body: { status: "done", message: "Sửa lại lần hai" } });
+    const fixedAgain = (await tv()).functions[0].devState;
+    const reop = await call("PATCH", `/api/admin/feedback/${fbId}`, { cookie, body: { status: "pending", message: "Mở lại" } });
+    ok((await tv()).functions[0].devState === "open", "mở lại góp ý đã xong: chức năng về chưa xử lý", JSON.stringify([back.status, fixedAgain, reop.status, reop.data]));
+    const thread = (await call("GET", `/api/admin/feedback/${fbId}`, { cookie })).data;
+    ok(((thread.feedback ?? thread.item ?? thread).messages ?? []).some((m) => m.role === "user" && /cũng kiểm chưa đạt/.test(m.body)), "lời người kiểm thứ hai là tin người gửi, không phải lời quản trị");
+    const links = (await tv()).rounds[0].testers;
+    ok((await call("PATCH", `${P}/rounds/${R}`, { cookie: BA.cookie, body: { linkTester: { id: links[0].id, adminId: null } } })).status === 409, "không gỡ tài khoản khỏi người đã tự ghi kết quả");
+    ok((await call("PATCH", `${P}/rounds/${R}`, { headers: bearer, body: { linkTester: { id: links[0].id, adminId: null } } })).status === 403, "AI (token) không gắn được người kiểm với tài khoản");
+    await call("PATCH", `${P}/steps/${st1.data.id}`, { cookie: BA.cookie, body: { deadline: "2 ngày" } });
+    t0 = await tv();
+    ok(t0.functions[0].results.every((r) => r.staleStep === "A1") && t0.summary.stale === 2, "bước nghiệp vụ đổi: nhắc xem lại kết quả cũ");
+    const other = await call("POST", "/api/admin/projects", { cookie, body: { slug: `${slug}-b`, name: "Smoke B", mode: "collect" } });
+    if (other.status < 500) await call("PATCH", `/api/admin/projects/${slug}-b`, { cookie, body: { features: { processTable: true, testing: true } } });
+    ok((await call("PATCH", `/api/admin/projects/${slug}-b/functions/${F}`, { cookie, body: { name: "chiếm" } })).status === 404 && (await call("PATCH", `/api/admin/projects/${slug}-b/steps/${st1.data.id}`, { cookie, body: { action: "chiếm" } })).status === 404 && (await call("GET", `/api/admin/projects/${slug}-b/testing`, { cookie: T1.cookie })).status === 404, "không với được sang dữ liệu dự án khác");
+    // Excel: tải về rồi nhập lại phải không đổi gì.
+    for (const kind of ["process", "test"]) {
+      const x = await fetch(`${HUB}${P}/sheet?kind=${kind}`, { headers: { Cookie: BA.cookie } });
+      const file = new Blob([await x.arrayBuffer()]);
+      const send = (apply, cookie, headers) => { const f = new FormData(); f.set("file", file, "a.xlsx"); f.set("kind", kind); f.set("round", "Đợt 1"); if (apply) f.set("apply", "1"); return call("POST", `${P}/sheet`, { cookie, headers, body: f }); };
+      const dry = await send(false, BA.cookie);
+      const c = dry.data.count ?? {};
+      ok(x.status === 200 && dry.status === 200 && dry.data.dry === true && Object.values(c).every((n) => typeof n === "number" || (n.created === 0 && n.changed === 0)), `Excel ${kind}: tải về, nhập lại không đổi gì`, JSON.stringify(dry.data).slice(0, 400));
+      ok((await send(true, T1.cookie)).status === 403 && (await send(true, BA.cookie)).status === 200, `Excel ${kind}: người kiểm thử không nhập được, BA nhập được`);
+    }
+    ok((await tv()).functions[0].results.length === 2, "nhập Excel không đè kết quả người kiểm đã ghi");
+    {
+      const f = new FormData();
+      f.set("file", new Blob([await (await fetch(`${HUB}${P}/sheet?kind=test`, { headers: { Cookie: BA.cookie } })).arrayBuffer()]), "a.xlsx"); f.set("kind", "test"); f.set("round", "Đợt AI"); f.set("apply", "1");
+      ok((await call("POST", `${P}/sheet`, { headers: bearer, body: f })).status === 403, "AI (token) không ghi được kết quả kiểm qua Excel");
+    }
+    const twice = await Promise.all([1, 2].map(() => call("POST", `${P}/functions`, { cookie: BA.cookie, body: { code: "F09", name: "Cùng lúc" } })));
+    ok(twice.map((r) => r.status).sort().join() === "201,409", "hai người thêm cùng mã một lúc: một được, một báo trùng", JSON.stringify(twice.map((r) => r.status)));
+    await call("DELETE", `${P}/functions/${twice.find((r) => r.status === 201)?.data.id}`, { cookie: BA.cookie });
+    await call("PATCH", `${P}/rounds/${R}`, { cookie: BA.cookie, body: { closed: true } });
+    ok((await put(T1.cookie, { verdict: "pass" })).status === 409, "đợt đã đóng thì không ghi thêm được");
+    const an = (await call("GET", `/api/admin/stats?project=${slug}`, { cookie })).data.analysis;
+    ok(an?.length === 1 && an[0].steps === 2 && an[0].stepsLinked === 1 && an[0].functions === 1 && an[0].withCases === 1 && an[0].tested === 1, "số liệu quy trình, kiểm thử ở bảng điều khiển", JSON.stringify(an));
+  }
+
   ok((await call("DELETE", `/api/admin/me/tokens/${mkT.data.id}`, { cookie })).status === 200, "thu hồi token");
   ok((await call("GET", "/api/admin/projects", { headers: { Authorization: `Bearer ${AT}` } })).status === 401, "token đã thu hồi mất hiệu lực ngay");
 

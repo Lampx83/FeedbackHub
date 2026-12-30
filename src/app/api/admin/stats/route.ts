@@ -1,9 +1,11 @@
 import { Prisma } from "@prisma/client";
+import { analysisSummary } from "@/lib/analysis-db";
 import { projectFilter, projectScope } from "@/lib/admin-access";
 import { requireAdminApi } from "@/lib/admin-session";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { requiresApproval } from "@/lib/approval";
+import { projectFeatures } from "@/lib/project-config";
 import { OPEN_STATUSES } from "@/lib/status";
 
 export const runtime = "nodejs";
@@ -47,17 +49,18 @@ export async function GET(req: Request) {
     byProject: [] as unknown[],
     attention: [] as unknown[],
     recent: [] as unknown[],
+    analysis: [] as unknown[],
   };
   if (ids.length === 0) return json(empty);
 
   const inIds = Prisma.join(ids);
   const notQ = { kind: { not: "question" } } as const;
-  const [createdRows, doneRows, statusG, kindG, openByProject, bugsByProject, newByProject, lastByProject, createdPrev, resolve, attention, recent] = await Promise.all([
+  const [createdRows, doneRows, statusG, kindG, statusByProject, bugsByProject, newByProject, lastByProject, createdPrev, resolve, attention, recent] = await Promise.all([
     prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "createdAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND "deletedAt" IS NULL AND kind <> 'question' AND "createdAt" >= ${since} GROUP BY 1`,
     prisma.$queryRaw<{ d: string; n: number }[]>`SELECT to_char(date_trunc('day', "liveAt" AT TIME ZONE ${TZ}), 'YYYY-MM-DD') AS d, count(*)::int AS n FROM "Feedback" WHERE "projectId" IN (${inIds}) AND "deletedAt" IS NULL AND kind <> 'question' AND status = 'done' AND "liveAt" >= ${since} GROUP BY 1`,
     prisma.feedback.groupBy({ by: ["status"], where: { projectId: { in: ids }, ...notQ }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["kind"], where: { projectId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
-    prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, ...notQ, status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }),
+    prisma.feedback.groupBy({ by: ["projectId", "status"], where: { projectId: { in: ids }, ...notQ, status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, kind: "bug", status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids }, ...notQ, createdAt: { gte: since } }, _count: { _all: true } }),
     prisma.feedback.groupBy({ by: ["projectId"], where: { projectId: { in: ids } }, _max: { createdAt: true } }),
@@ -82,7 +85,8 @@ export async function GET(req: Request) {
   const series = labels.map((d) => ({ date: d, created: created.get(d) ?? 0, done: done.get(d) ?? 0 }));
   const byStatus = Object.fromEntries(statusG.map((g) => [g.status, g._count._all]));
   const count = (m: { projectId: string; _count: { _all: number } }[]) => new Map(m.map((x) => [x.projectId, x._count._all]));
-  const openM = count(openByProject), bugM = count(bugsByProject), newM = count(newByProject);
+  const nOf = (projectId: string, ...st: string[]) => statusByProject.reduce((n, g) => n + (g.projectId === projectId && st.includes(g.status) ? g._count._all : 0), 0);
+  const bugM = count(bugsByProject), newM = count(newByProject);
   const lastM = new Map(lastByProject.map((x) => [x.projectId, x._max.createdAt]));
 
   const gated = projects.filter(requiresApproval).map((p) => p.id);
@@ -93,6 +97,12 @@ export async function GET(req: Request) {
 
   // Nhãn "Chưa duyệt" tính theo TỪNG dự án: danh sách gộp nhiều dự án, chỉ dự án bật cổng duyệt mới gắn nhãn.
   const flag = <T extends { projectId: string; approvedAt: Date | null }>(rows: T[]) => rows.map((r) => ({ ...r, needsApproval: gatedSet.has(r.projectId) && !r.approvedAt }));
+
+  // Quy trình và kiểm thử: chỉ dự án đã bật.
+  const analysis = await Promise.all(
+    projects.map((p) => ({ p, f: projectFeatures(p) })).filter(({ f }) => f.processTable || f.testing)
+      .map(async ({ p, f }) => ({ slug: p.slug, name: p.name, processTable: f.processTable, testing: f.testing, ...(await analysisSummary(p.id, f)) })),
+  );
 
   return json({
     days,
@@ -111,9 +121,10 @@ export async function GET(req: Request) {
     byStatus,
     byKind: Object.fromEntries(kindG.map((g) => [g.kind, g._count._all])),
     byProject: projects
-      .map((p) => ({ slug: p.slug, name: p.name, open: openM.get(p.id) ?? 0, bugs: bugM.get(p.id) ?? 0, created: newM.get(p.id) ?? 0, last: lastM.get(p.id)?.toISOString() ?? null }))
+      .map((p) => ({ slug: p.slug, name: p.name, open: nOf(p.id, ...OPEN_STATUSES), pending: nOf(p.id, "pending"), working: nOf(p.id, "reviewing", "deploying"), awaiting: nOf(p.id, "awaiting_user"), bugs: bugM.get(p.id) ?? 0, created: newM.get(p.id) ?? 0, last: lastM.get(p.id)?.toISOString() ?? null }))
       .sort((x, y) => y.open - x.open || x.name.localeCompare(y.name)),
     attention: flag(attention),
     recent: flag(recent),
+    analysis,
   });
 }
