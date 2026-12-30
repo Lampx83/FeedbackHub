@@ -221,7 +221,7 @@ Cookie `hub_session` (đăng nhập `POST /api/admin/login { email, password }`,
 | `manager` (Quản trị dự án) | Chỉ dự án được gán: xem + trả lời/đổi trạng thái góp ý, cài đặt, khoá worker/reader, khoá ký. **Không** xoá dự án |
 | `analyst` (Điều phối yêu cầu / BA) | Chỉ dự án được gán: như `viewer`, thêm **tạo yêu cầu** (`POST /api/admin/feedback`) và **trả lời** (`PATCH` chỉ có `message`). **Không** duyệt/bỏ duyệt, đổi trạng thái (`PATCH` có `status`/`approved` → 403), duyệt hàng loạt, cài đặt, khoá; không thấy khoá |
 | `tester` (Người kiểm thử) | Như `reviewer`, thêm ghi kết quả kiểm của chính mình (`PUT …/results`) |
-| `reviewer` (Rà soát nghiệp vụ) | Như `viewer`, thêm trao đổi và trả lời điểm cần xác nhận ở bảng quy trình (`…/notes`) |
+| `reviewer` (Rà soát nghiệp vụ) | Như `viewer`, thêm trao đổi, trả lời điểm cần xác nhận ở bảng quy trình (`…/notes`), và đồng ý hay trả lại trong vòng rà soát được mời |
 | `viewer` (Chỉ xem) | Chỉ dự án được gán: đọc góp ý và tệp đính kèm (ghi → 403; không thấy khoá) |
 
 Dự án không được gán trả **404** (như không tồn tại). Danh sách `projects`/`feedback` chỉ gồm dự án được phép; `GET /projects` kèm `myRole`, `GET /feedback/{id}` kèm `canManage`.
@@ -246,9 +246,12 @@ Dự án không được gán trả **404** (như không tồn tại). Danh sác
 | `POST /api/admin/feedback/trash { ids: [≤100], action: "trash"\|"restore"\|"purge" }` | Chọn nhiều: bỏ vào thùng rác / khôi phục / **xoá hẳn** (chỉ góp ý đã ở trong thùng rác; xoá cả trao đổi, nhật ký, tệp đính kèm — không hoàn tác). Quyền kiểm từng dự án; mục bị bỏ qua nằm ở `skipped[{id, reason}]`. Mỗi việc ghi `feedback.trash` / `feedback.restore` / `feedback.purge` vào `AuditLog` |
 
 | `GET /api/admin/stats?days=30&project=<slug>` | Số liệu cho **Tổng quan** (`days` 7–180): `kpi` (đang mở, chờ người gửi, lỗi đang mở, mới tạo so kỳ trước, đã xong, thời gian xử lý trung bình, chờ duyệt), `series` theo ngày (giờ Việt Nam), `byStatus`, `byKind`, `byProject`, `attention`, `recent`. Luôn ràng theo dự án được phép; câu hỏi thuần không tính vào việc đang mở |
-| `GET/POST /api/admin/projects/{slug}/process` · `PATCH/DELETE …/process/{id}` | Bảng quy trình (cần `features.processTable`, chưa bật → 404). `GET` trả `processes` (bước, chức năng nối, trao đổi, `system`: `yes\|partial\|no\|unknown`). Ghi: BA trở lên. `DELETE` = lưu trữ |
+| `GET/POST /api/admin/projects/{slug}/process` · `PATCH/DELETE …/process/{id}` | Bảng quy trình (cần `features.processTable`, chưa bật → 404). `GET` trả `reviews` (nhãn rà soát theo quy trình: `open\|approved\|changed\|rejected`) và `processes` (bước, chức năng nối, trao đổi, `system`: `yes\|partial\|no\|unknown`). Ghi: BA trở lên. `DELETE` = lưu trữ |
 | `POST …/steps` · `GET/PATCH/DELETE …/steps/{id}` | Bước: `actor`, `action`, `nextCodes[]`, `rejectTo`, `mark`, `functionIds[]`… `PATCH { move: "up"\|"down" }` đổi thứ tự. `GET` = lịch sử sửa |
 | `POST …/notes` · `PATCH …/notes/{id} { answer }` | Trao đổi (`kind: comment\|question`) và trả lời điểm cần xác nhận. Từ `reviewer` trở lên; trả lời bằng token → 403 |
+| `GET/POST …/reviews` | Vòng rà soát (cần `features.processTable`). `GET` trả `reviews` (tình trạng, tiến độ từng người), `people` (người mời được, chỉ BA thấy). `POST { name, processIds[], reviewerIds[], dueAt?, note? }` chụp bản hiện tại; quy trình đang ở vòng khác chưa chốt → 409. Ghi: BA trở lên, token → 403 |
+| `GET/PATCH …/reviews/{id}` | `GET`: từng mục với `content` đã chụp, `state` (`agreed\|returned\|question\|pending`), `diff` so bản trước, `editing` khi bảng đã đổi mà chưa gửi lại. `PATCH`: `name`, `note`, `dueAt`, và một trong `addReviewer`, `removeReviewer`, `resend: true`, `close: true` |
+| `POST …/reviews/{id}/decisions { items: [{ id, version }], verdict: "agree"\|"return", reason? }` | Quyết định của chính người rà soát trong danh sách (từ `reviewer` trở lên). `return` cần `reason`. Sai `version`, còn điểm cần xác nhận, hoặc vòng đã chốt → 409, không ghi mục nào. Token → 403 |
 | `GET …/testing` | Kiểm thử (cần `features.testing`): `functions` (kịch bản, kết quả từng người, `status`, `recheck`, `staleStep`), `rounds`, `summary` |
 | `POST …/functions` · `PATCH/DELETE …/functions/{id}` · `POST …/cases` · `PATCH/DELETE …/cases/{id}` | Danh mục chức năng và kịch bản. BA trở lên |
 | `POST …/rounds { name, dueAt?, note? }` · `PATCH …/rounds/{id}` | Đợt kiểm. `closed`, `addTester { adminId }`, `linkTester { id, adminId\|null }` (gắn tên trong Excel với tài khoản; token → 403, người đã tự ghi kết quả → 409) |

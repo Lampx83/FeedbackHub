@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { Project } from "@prisma/client";
 import { prisma } from "./prisma";
 import { pushToPeople } from "./push";
-import { contentDiff, currentDecisions, itemState, needsGeneral, processApproved, processContent, sameContent, stepContent, type Content, type ItemState } from "./review";
+import { baseline, contentDiff, currentDecisions, itemState, processApproved, processContent, sameContent, stepContent, type Content, type ItemState, type Past } from "./review";
 
 type Tx = Prisma.TransactionClient;
 /** Client dùng chung có phần mở rộng nên kiểu khác client trong giao dịch; các truy vấn ở đây giống nhau. */
@@ -23,6 +23,12 @@ const locked = <T>(projectId: string, fn: (tx: Tx) => Promise<T>) =>
 const canReview = (projectId: string): Prisma.AdminUserWhereInput => ({ disabled: false, OR: [{ superAdmin: true }, { memberships: { some: { projectId, role: { in: ["manager", "analyst", "tester", "reviewer"] } } } }] });
 export const reviewCandidates = (projectId: string) => prisma.adminUser.findMany({ where: canReview(projectId), orderBy: { name: "asc" }, select: { id: true, name: true } });
 
+function groupBy<T>(xs: readonly T[], key: (x: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const x of xs) { const k = key(x), g = out.get(k); if (g) g.push(x); else out.set(k, [x]); }
+  return out;
+}
+
 const json = (c: Content) => c as Prisma.InputJsonObject;
 const asContent = (v: Prisma.JsonValue) => v as Content;
 
@@ -33,9 +39,8 @@ type Wanted = { stepId: string | null; content: Content; position: number };
 /** Các mục phải rà soát của một quy trình theo bảng hiện tại. Quy trình đã lưu trữ thì không còn mục nào. */
 function wantedItems(p: Live): Wanted[] {
   if (p.archivedAt) return [];
-  const general = processContent(p);
   return [
-    ...(needsGeneral(general, p.steps.length) ? [{ stepId: null, content: general, position: 0 }] : []),
+    { stepId: null, content: processContent(p, p.steps), position: 0 },
     ...p.steps.map((s, i) => ({ stepId: s.id, content: stepContent(s), position: i + 1 })),
   ];
 }
@@ -44,12 +49,13 @@ type StoredItem = { id: string; stepId: string | null; content: Prisma.JsonValue
 /** So bản đã chốt với bảng hiện tại: mục nào đổi, thêm, bỏ. */
 function drift<I extends StoredItem>(items: I[], p: Live) {
   const wanted = wantedItems(p);
-  const pairs = wanted.map((w) => ({ w, item: items.find((i) => i.stepId === w.stepId) }));
+  const byStep = new Map(items.map((i) => [i.stepId, i])), keep = new Set(wanted.map((w) => w.stepId));
+  const pairs = wanted.map((w) => ({ w, item: byStep.get(w.stepId) }));
   return {
     pairs,
     changed: pairs.filter(({ w, item }) => item && (item.droppedAt || !sameContent(asContent(item.content), w.content))),
-    added: wanted.filter((w) => !items.some((i) => i.stepId === w.stepId)),
-    dropped: items.filter((i) => !i.droppedAt && !wanted.some((w) => w.stepId === i.stepId)),
+    added: wanted.filter((w) => !byStep.has(w.stepId)),
+    dropped: items.filter((i) => !i.droppedAt && !keep.has(i.stepId)),
   };
 }
 
@@ -65,10 +71,10 @@ const decisions = { orderBy: { createdAt: "asc" } } as const;
 type Entry = { processId: string; approved: boolean | null; items: { id: string; stepId: string | null; version: number; droppedAt: Date | null; finalState: string | null; decisions: { reviewerId: string; version: number; verdict: string; createdAt: Date }[] }[] };
 type Reviewer = { id: string; adminId: string; name: string; removedAt: Date | null };
 
-/** Tình trạng từng mục còn trong vòng. Vòng đã chốt thì dùng đúng tình trạng lúc chốt. */
+/** Tình trạng từng mục, kể cả bước BA đề nghị bỏ. Vòng đã chốt thì dùng đúng tình trạng lúc chốt. */
 function statesOf(entry: Entry, reviewers: Reviewer[], asked: (p: string, s: string | null) => number) {
   const active = reviewers.filter((r) => !r.removedAt).map((r) => r.id);
-  return entry.items.filter((i) => !i.droppedAt).map((i) => ({ item: i, state: (i.finalState as ItemState | null) ?? itemState(i, active, asked(entry.processId, i.stepId)) }));
+  return entry.items.map((i) => ({ item: i, state: (i.finalState as ItemState | null) ?? itemState(i, active, asked(entry.processId, i.stepId)) }));
 }
 
 const tally = (xs: { state: ItemState }[]) => {
@@ -77,31 +83,59 @@ const tally = (xs: { state: ItemState }[]) => {
   return out;
 };
 
+/** Không đọc nội dung và lý do: các chỗ chỉ cần đếm. */
 const lightInclude = {
   reviewers: { orderBy: { name: "asc" } },
-  processes: { orderBy: { position: "asc" }, include: { items: { orderBy: { position: "asc" }, select: { id: true, stepId: true, version: true, droppedAt: true, finalState: true, decisions } } } },
+  processes: { orderBy: { position: "asc" }, include: { process: { select: { archivedAt: true } }, items: { orderBy: { position: "asc" }, select: { id: true, stepId: true, version: true, droppedAt: true, finalState: true, decisions: { ...decisions, select: { reviewerId: true, version: true, verdict: true, createdAt: true } } } } } },
 } satisfies Prisma.BizReviewInclude;
 type Light = Prisma.BizReviewGetPayload<{ include: typeof lightInclude }>;
 
-function summarize(r: Light, asked: (p: string, s: string | null) => number) {
-  const all = r.processes.flatMap((e) => statesOf(e, r.reviewers, asked));
+type Head = Pick<Light, "id" | "name" | "note" | "dueAt" | "openedBy" | "createdAt" | "closedAt" | "closedBy" | "reviewers"> & { processes: { approved: boolean | null }[] };
+type Counted = { count: Record<ItemState, number>; of: Map<string, { done: number; returned: number }> };
+
+function head(r: Head, c: Counted, active: ReadonlySet<string>) {
   return {
     id: r.id, name: r.name, note: r.note, dueAt: r.dueAt, openedBy: r.openedBy, createdAt: r.createdAt, closedAt: r.closedAt, closedBy: r.closedBy,
-    count: tally(all),
-    total: all.length,
+    count: c.count,
+    total: Object.values(c.count).reduce((x, y) => x + y, 0),
     processes: r.processes.length,
     approved: r.processes.filter((p) => p.approved).length,
-    reviewers: r.reviewers.map((x) => ({ id: x.id, adminId: x.adminId, name: x.name, removedAt: x.removedAt, done: all.filter(({ item }) => currentDecisions(item.version, item.decisions).has(x.id)).length })),
+    reviewers: r.reviewers.map((x) => ({
+      id: x.id, adminId: x.adminId, name: x.name, removedAt: x.removedAt, done: c.of.get(x.id)?.done ?? 0, returned: c.of.get(x.id)?.returned ?? 0,
+      /** Bị khoá, xoá hoặc hạ quyền: vòng sẽ kẹt cho tới khi BA rút người này. */
+      noAccess: !r.closedAt && !x.removedAt && !active.has(x.adminId),
+    })),
   };
 }
 
+function countOpen(processes: Entry[], reviewers: Reviewer[], asked: (p: string, s: string | null) => number): Counted {
+  const all = processes.flatMap((e) => statesOf(e, reviewers, asked));
+  const of = new Map(reviewers.map((x) => [x.id, { done: 0, returned: 0 }]));
+  for (const { item } of all) for (const [who, d] of currentDecisions(item.version, item.decisions)) {
+    const n = of.get(who);
+    if (n) { n.done++; if (d.verdict === "return") n.returned++; }
+  }
+  return { count: tally(all), of };
+}
+
+const whoCan = async (projectId: string, adminIds: string[]) =>
+  new Set(adminIds.length ? (await prisma.adminUser.findMany({ where: { id: { in: [...new Set(adminIds)] }, ...canReview(projectId) }, select: { id: true } })).map((x) => x.id) : []);
+
 export async function loadReviews(projectId: string) {
-  const rs = await prisma.bizReview.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 100, include: lightInclude });
-  const asked = await openQuestions(db0, [...new Set(rs.filter((r) => !r.closedAt).flatMap((r) => r.processes.map((p) => p.processId)))]);
-  return rs.map((r) => summarize(r, asked)).sort((a, b) => Number(!!a.closedAt) - Number(!!b.closedAt));
+  const [open, closed, states] = await Promise.all([
+    prisma.bizReview.findMany({ where: { projectId, closedAt: null }, orderBy: { createdAt: "desc" }, include: lightInclude }),
+    prisma.bizReview.findMany({ where: { projectId, closedAt: { not: null } }, orderBy: { closedAt: "desc" }, take: 100, include: { reviewers: { orderBy: { name: "asc" } }, processes: { select: { id: true, approved: true } } } }),
+    prisma.bizReviewItem.groupBy({ by: ["entryId", "finalState"], where: { finalState: { not: null }, entry: { review: { projectId } } }, _count: { _all: true } }),
+  ]);
+  const [asked, active] = await Promise.all([openQuestions(db0, open.flatMap((r) => r.processes.map((p) => p.processId))), whoCan(projectId, open.flatMap((r) => r.reviewers.map((x) => x.adminId)))]);
+  const reviewOf = new Map(closed.flatMap((r) => r.processes.map((p) => [p.id, r.id] as const)));
+  const done = new Map(closed.map((r) => [r.id, tally([])]));
+  for (const s of states) { const c = done.get(reviewOf.get(s.entryId) ?? ""); if (c) c[s.finalState as ItemState] += s._count._all; }
+  return [...open.map((r) => head(r, countOpen(r.processes, r.reviewers, asked), active)), ...closed.map((r) => head(r, { count: done.get(r.id)!, of: new Map() }, active))];
 }
 export type ReviewSummary = Awaited<ReturnType<typeof loadReviews>>[number];
 
+/** `adminId` = người đang xem nếu họ được quyền quyết định; null = chỉ xem. */
 export async function loadReview(projectId: string, id: string, adminId: string | null) {
   const r = await prisma.bizReview.findFirst({
     where: { id, projectId },
@@ -109,11 +143,12 @@ export async function loadReview(projectId: string, id: string, adminId: string 
   });
   if (!r) return null;
   const pids = r.processes.map((p) => p.processId);
-  const [asked, notes] = await Promise.all([openQuestions(db0, pids), prisma.bizNote.findMany({ where: { processId: { in: pids } }, orderBy: { createdAt: "asc" } })]);
+  const [asked, active, notes] = await Promise.all([openQuestions(db0, pids), whoCan(projectId, r.reviewers.map((x) => x.adminId)), prisma.bizNote.findMany({ where: { processId: { in: pids } }, orderBy: { createdAt: "asc" } })]);
   const me = r.reviewers.find((x) => x.adminId === adminId && !x.removedAt);
-  const nameOf = new Map(r.reviewers.map((x) => [x.id, x.name]));
+  const byId = new Map(r.reviewers.map((x) => [x.id, x]));
+  const notesOf = groupBy(notes, (n) => n.stepId ?? n.processId);
   return {
-    ...summarize(r, asked),
+    ...head(r, countOpen(r.processes, r.reviewers, asked), active),
     myReviewerId: me?.id ?? null,
     entries: r.processes.map((e) => {
       const d = r.closedAt ? null : drift(e.items, e.process);
@@ -125,19 +160,24 @@ export async function loadReview(projectId: string, id: string, adminId: string 
         askedGeneral: r.closedAt ? 0 : asked(e.processId, null),
         /** Bước thêm trên bảng sau khi chốt, chưa nằm trong vòng. */
         added: d?.added.length ?? 0,
-        notes: notes.filter((n) => n.processId === e.processId && !n.stepId),
-        items: e.items.filter((i) => !i.droppedAt).map((i) => {
+        notes: notesOf.get(e.processId) ?? [],
+        items: e.items.map((i) => {
           const cur = currentDecisions(i.version, i.decisions);
+          const seen = me ? i.decisions.filter((d) => d.reviewerId === me.id && d.version < i.version).reduce<number | null>((n, d) => Math.max(n ?? 0, d.version), null) : null;
+          const base = baseline(i.past as unknown as Past, seen);
           return {
             id: i.id, stepId: i.stepId, version: i.version, content: asContent(i.content), state: states.get(i.id)!,
             asked: r.closedAt ? 0 : asked(e.processId, i.stepId),
-            /** Khác gì so với bản trước mà người rà soát đã xem. */
-            diff: i.prev ? contentDiff(asContent(i.prev), asContent(i.content)) : null,
+            /** BA đề nghị bỏ bước này. */
+            removed: !!i.droppedAt,
+            /** Khác gì so với bản người đang xem đã quyết định (`diffMine`), hoặc bản ngay trước. */
+            diff: base ? contentDiff(base.content, asContent(i.content)) : null,
+            diffMine: base?.mine ?? false,
             /** Bảng đang được sửa tiếp, chưa gửi lại. */
             editing: changed.has(i.id) ? "changed" : gone.has(i.id) ? "dropped" : null,
             mine: me ? (cur.get(me.id)?.verdict ?? null) : null,
-            decisions: i.decisions.map((x) => ({ id: x.id, name: nameOf.get(x.reviewerId) ?? "", version: x.version, verdict: x.verdict, reason: x.reason, createdAt: x.createdAt, current: cur.get(x.reviewerId)?.id === x.id })),
-            notes: i.stepId ? notes.filter((n) => n.stepId === i.stepId) : [],
+            decisions: i.decisions.map((x) => ({ id: x.id, name: byId.get(x.reviewerId)?.name ?? "", left: !!byId.get(x.reviewerId)?.removedAt, version: x.version, verdict: x.verdict, reason: x.reason, createdAt: x.createdAt, current: !byId.get(x.reviewerId)?.removedAt && cur.get(x.reviewerId)?.id === x.id })),
+            notes: i.stepId ? (notesOf.get(i.stepId) ?? []) : [],
           };
         }),
       };
@@ -182,25 +222,29 @@ export async function resendReview(project: P, by: By, id: string): Promise<Resu
     const review = await tx.bizReview.findFirst({ where: { id, projectId: project.id }, include: { reviewers: true, processes: { include: { items: true, process: { include: liveSelect } } } } });
     if (!review) return no(404, "Không tìm thấy vòng rà soát");
     if (review.closedAt) return no(409, "Vòng này đã chốt");
+    // Tính hết rồi mới ghi: trả về lỗi trong giao dịch không tự hoàn tác những gì đã ghi trước đó.
+    const plan = review.processes.map((e) => ({ e, d: drift(e.items, e.process) }));
     const n = { changed: 0, added: 0, dropped: 0 };
+    for (const { d } of plan) { n.changed += d.changed.length; n.added += d.added.length; n.dropped += d.dropped.length; }
+    if (!n.changed && !n.added && !n.dropped) return no(409, "Bảng chưa có gì khác bản đang rà soát");
     const now = new Date();
-    for (const e of review.processes) {
-      const d = drift(e.items, e.process);
+    const keep = (i: { version: number; content: Prisma.JsonValue; past: Prisma.JsonValue }) => [...(i.past as unknown as Past), { version: i.version, content: asContent(i.content) }].slice(-20) as unknown as Prisma.InputJsonValue;
+    for (const { e, d } of plan) {
+      const moved = new Set(d.changed.map((c) => c.item));
       for (const { w, item } of d.pairs) {
         if (!item) await tx.bizReviewItem.create({ data: { entryId: e.id, stepId: w.stepId, content: json(w.content), position: w.position } });
-        else if (!sameContent(asContent(item.content), w.content)) await tx.bizReviewItem.update({ where: { id: item.id }, data: { content: json(w.content), prev: item.content as Prisma.InputJsonValue, version: item.version + 1, position: w.position, droppedAt: null } });
-        else if (item.position !== w.position || item.droppedAt) await tx.bizReviewItem.update({ where: { id: item.id }, data: { position: w.position, droppedAt: null } });
+        else if (moved.has(item)) await tx.bizReviewItem.update({ where: { id: item.id }, data: { content: json(w.content), past: keep(item), version: item.version + 1, position: w.position, droppedAt: null } });
+        else if (item.position !== w.position) await tx.bizReviewItem.update({ where: { id: item.id }, data: { position: w.position } });
       }
-      if (d.dropped.length) await tx.bizReviewItem.updateMany({ where: { id: { in: d.dropped.map((i) => i.id) } }, data: { droppedAt: now } });
+      // Bỏ một bước cũng phải được đồng ý: lên bản mới để mọi quyết định cũ hết giá trị.
+      for (const i of d.dropped) await tx.bizReviewItem.update({ where: { id: i.id }, data: { past: keep(i), version: i.version + 1, droppedAt: now } });
       if (!e.process.archivedAt && (e.code !== e.process.code || e.name !== e.process.name)) await tx.bizReviewProcess.update({ where: { id: e.id }, data: { code: e.process.code, name: e.process.name } });
-      n.changed += d.changed.length; n.added += d.added.length; n.dropped += d.dropped.length;
     }
-    if (!n.changed && !n.added && !n.dropped) return no(409, "Bảng chưa có gì khác bản đang rà soát");
     tell = review.reviewers.filter((x) => !x.removedAt && x.adminId !== by.id).map((x) => x.adminId);
     name = review.name;
     return { ok: true, ...n };
   });
-  if (r.ok && r.changed + r.added) void pushToPeople(project, tell, { title: "📋 Có bản sửa cần xem lại", body: `«${name}»: ${r.changed + r.added} mục vừa được cập nhật`, path: linkTo(project.slug, id), tag: `review-${id}` }).catch(() => {});
+  if (r.ok) void pushToPeople(project, tell, { title: "📋 Có bản sửa cần xem lại", body: `«${name}»: ${r.changed + r.added + r.dropped} mục vừa được cập nhật`, path: linkTo(project.slug, id), tag: `review-${id}` }).catch(() => {});
   return r;
 }
 
@@ -213,7 +257,7 @@ export async function decide(project: P, by: By, id: string, v: { items: { id: s
     if (review.closedAt) return no(409, "Vòng này đã chốt");
     const me = review.reviewers.find((x) => x.adminId === by.id && !x.removedAt);
     if (!me) return no(403, "Bạn không nằm trong danh sách rà soát của vòng này");
-    const all = new Map(review.processes.flatMap((e) => e.items.filter((i) => !i.droppedAt).map((i) => [i.id, { i, processId: e.processId }] as const)));
+    const all = new Map(review.processes.flatMap((e) => e.items.map((i) => [i.id, { i, processId: e.processId }] as const)));
     const asked = await openQuestions(tx, review.processes.map((e) => e.processId));
     const rows: Prisma.BizReviewDecisionCreateManyInput[] = [];
     for (const { id: itemId, version } of new Map(v.items.map((x) => [x.id, x])).values()) {
@@ -221,8 +265,7 @@ export async function decide(project: P, by: By, id: string, v: { items: { id: s
       if (!x) return no(404, "Có mục không còn trong vòng rà soát. Tải lại rồi xem lại.");
       if (x.i.version !== version) return no(409, "Nội dung vừa được cập nhật. Tải lại rồi xem lại trước khi quyết định.");
       if (v.verdict === "agree" && asked(x.processId, x.i.stepId)) return no(409, "Còn điểm cần xác nhận chưa trả lời nên chưa đồng ý được");
-      const cur = currentDecisions(version, x.i.decisions).get(me.id);
-      if (cur?.verdict === v.verdict && (v.verdict === "agree" || (cur as { reason?: string | null }).reason === v.reason)) continue;
+      if (v.verdict === "agree" && currentDecisions(version, x.i.decisions).get(me.id)?.verdict === "agree") continue;
       rows.push({ itemId, reviewerId: me.id, version, verdict: v.verdict, reason: v.reason ?? null });
     }
     if (!rows.length) return { ok: true };
@@ -250,7 +293,8 @@ export async function closeReview(projectId: string, by: By, id: string): Promis
     for (const e of review.processes) {
       const st = statesOf(e, review.reviewers, asked);
       for (const s of st) (byState[s.state] ??= []).push(s.item.id);
-      const approved = processApproved(st.map((s) => s.state), asked(e.processId, null));
+      // Quy trình đã bị lưu trữ, hoặc mọi bước đều bị bỏ, thì không còn gì để ghi là đã duyệt.
+      const approved = !e.process.archivedAt && st.some((s) => !s.item.droppedAt) && processApproved(st.map((s) => s.state), asked(e.processId, null));
       out[approved ? "approved" : "rest"].push(e.code);
       await tx.bizReviewProcess.update({ where: { id: e.id }, data: { approved } });
     }
@@ -267,12 +311,13 @@ export async function patchReview(project: P, by: By, id: string, v: { name?: st
     if (!review) return no(404, "Không tìm thấy vòng rà soát");
     if (review.closedAt) return no(409, "Vòng này đã chốt");
     name = v.name ?? review.name;
-    await tx.bizReview.update({ where: { id }, data: { ...(v.name ? { name: v.name } : {}), ...(v.note !== undefined ? { note: v.note } : {}), ...(v.dueAt !== undefined ? { dueAt: dayEnd(v.dueAt) } : {}) } });
+    const save = () => tx.bizReview.update({ where: { id }, data: { ...(v.name ? { name: v.name } : {}), ...(v.note !== undefined ? { note: v.note } : {}), ...(v.dueAt !== undefined ? { dueAt: dayEnd(v.dueAt) } : {}) } });
     if (v.addReviewer) {
       const who = await tx.adminUser.findFirst({ where: { id: v.addReviewer, ...canReview(project.id) }, select: { id: true, name: true } });
       if (!who) return no(400, "Người này chưa có quyền rà soát ở dự án");
       const old = review.reviewers.find((x) => x.adminId === who.id);
       if (old && !old.removedAt) return no(409, `${who.name} đã ở trong vòng này`);
+      await save();
       if (old) await tx.bizReviewer.update({ where: { id: old.id }, data: { removedAt: null } });
       else await tx.bizReviewer.create({ data: { reviewId: id, adminId: who.id, name: who.name } });
       added = who.id;
@@ -282,9 +327,11 @@ export async function patchReview(project: P, by: By, id: string, v: { name?: st
       const active = review.reviewers.filter((x) => !x.removedAt), old = active.find((x) => x.id === v.removeReviewer);
       if (!old) return no(404, "Không tìm thấy người rà soát");
       if (active.length === 1) return no(409, "Vòng phải còn ít nhất một người rà soát");
+      await save();
       await tx.bizReviewer.update({ where: { id: old.id }, data: { removedAt: new Date() } });
       return { ok: true, who: old.name };
     }
+    await save();
     return { ok: true };
   });
   if (r.ok && added && added !== by.id) void pushToPeople(project, [added], { title: "📋 Mời rà soát quy trình", body: `${by.name} mời rà soát «${name}»`, path: linkTo(project.slug, id), tag: `review-${id}` }).catch(() => {});
@@ -303,15 +350,16 @@ export async function reviewBadges(projectId: string) {
   const approved = [...pick.values()].filter((e) => e.approved);
   const [items, live] = approved.length
     ? await Promise.all([
-        prisma.bizReviewItem.findMany({ where: { entryId: { in: approved.map((e) => e.id) }, droppedAt: null }, select: { id: true, entryId: true, stepId: true, content: true, droppedAt: true } }),
+        prisma.bizReviewItem.findMany({ where: { entryId: { in: approved.map((e) => e.id) } }, select: { id: true, entryId: true, stepId: true, content: true, droppedAt: true } }),
         prisma.bizProcess.findMany({ where: { id: { in: approved.map((e) => e.processId) } }, include: liveSelect }),
       ])
     : [[], []];
+  const itemsOf = groupBy(items, (i) => i.entryId), liveOf = new Map(live.map((p) => [p.id, p]));
   const out: Record<string, { reviewId: string; name: string; at: Date | null; state: "open" | "approved" | "changed" | "rejected" }> = {};
   for (const e of pick.values()) {
     let state: "open" | "approved" | "changed" | "rejected" = !e.review.closedAt ? "open" : e.approved ? "approved" : "rejected";
     if (state === "approved") {
-      const d = drift(items.filter((i) => i.entryId === e.id), live.find((p) => p.id === e.processId)!);
+      const d = drift(itemsOf.get(e.id) ?? [], liveOf.get(e.processId)!);
       if (d.changed.length || d.added.length || d.dropped.length) state = "changed";
     }
     out[e.processId] = { reviewId: e.review.id, name: e.review.name, at: e.review.closedAt, state };
@@ -320,7 +368,7 @@ export async function reviewBadges(projectId: string) {
 }
 
 /** Cho trang Tổng quan: việc rà soát đang chờ chính người này, và các mục bị trả lại đang chờ BA. */
-export async function reviewCounts(projectId: string, adminId: string) {
+export async function reviewCounts(projectId: string, adminId: string | null) {
   const rs = await prisma.bizReview.findMany({ where: { projectId, closedAt: null }, include: lightInclude });
   if (!rs.length) return { reviewMine: 0, reviewReturned: 0 };
   const asked = await openQuestions(db0, rs.flatMap((r) => r.processes.map((p) => p.processId)));

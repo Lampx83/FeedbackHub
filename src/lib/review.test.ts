@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentDiff, itemState, needsGeneral, processApproved, processContent, sameContent, stepContent } from "./review";
+import { baseline, contentDiff, itemState, processApproved, processContent, sameContent, stepContent } from "./review";
 
 const d = (reviewerId: string, verdict: string, version = 1, at = "2026-01-01T00:00:00Z") => ({ reviewerId, verdict, version, createdAt: at });
 
@@ -25,9 +25,16 @@ test("rà soát: so nội dung bỏ qua ghi chú nội bộ, rỗng = null = dan
   const s = { code: "A1", actor: "Thủ thư", action: "Duyệt", nextCodes: [], detail: null, mark: "keep", systemNote: "ĐẠT", source: "x" };
   assert.ok(sameContent(stepContent(s), stepContent({ ...s, detail: "", systemNote: "KHÔNG ĐẠT", source: "y" })));
   assert.deepEqual(contentDiff(stepContent(s), stepContent({ ...s, deadline: "2 ngày", nextCodes: ["A2"] })), { deadline: [null, "2 ngày"], nextCodes: [[], ["A2"]] });
-  assert.equal(needsGeneral(processContent({ code: "1", name: "x", mark: "keep" }), 3), false);
-  assert.equal(needsGeneral(processContent({ code: "1", name: "x", mark: "keep" }), 0), true);
-  assert.equal(needsGeneral(processContent({ code: "1", name: "x", mark: "keep", rules: "TT 1" }), 3), true);
+  const p = { code: "1", name: "x", mark: "keep" }, a = { code: "A", action: "Nộp" }, b = { code: null, action: "Duyệt" };
+  assert.deepEqual(contentDiff(processContent(p, [a, b]), processContent(p, [b, a])), { order: [["A", "Duyệt"], ["Duyệt", "A"]] }, "đảo thứ tự bước là đổi nội dung");
+  assert.ok(!sameContent(processContent(p, [a]), processContent({ ...p, name: "y" }, [a])), "đổi tên quy trình là đổi nội dung");
+});
+
+test("rà soát: so với bản chính người đó đã xem, không phải bản ngay trước", () => {
+  const past = [{ version: 1, content: { deadline: null } }, { version: 2, content: { deadline: "2 ngày" } }];
+  assert.deepEqual(baseline(past, 1), { content: { deadline: null }, mine: true });
+  assert.deepEqual(baseline(past, null), { content: { deadline: "2 ngày" }, mine: false });
+  assert.equal(baseline([], null), null);
 });
 
 test("rà soát: quy trình chỉ được duyệt khi mọi mục đồng ý và không còn câu hỏi chung", () => {

@@ -2,7 +2,7 @@ import { allows } from "@/lib/admin-access";
 import { audit, requireAnalysisApi } from "@/lib/analysis-db";
 import { reviewPatch } from "@/lib/analysis-schema";
 import { fail, json, readBody } from "@/lib/http";
-import { closeReview, loadReview, patchReview, resendReview } from "@/lib/review-db";
+import { closeReview, loadReview, patchReview, resendReview, reviewCandidates } from "@/lib/review-db";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ slug: string; id: string }> };
@@ -11,8 +11,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   const { slug, id } = await params;
   const a = await requireAnalysisApi(slug, "view", "processTable");
   if (!a.ok) return a.response;
-  const r = await loadReview(a.projectId, id, a.viaToken ? null : a.admin.id);
-  return r ? json({ review: r, canWrite: allows(a.role, "write") && !a.viaToken, canComment: allows(a.role, "comment") }) : fail(404, "Không tìm thấy vòng rà soát");
+  const canWrite = allows(a.role, "write") && !a.viaToken, canComment = allows(a.role, "comment");
+  const [r, people] = await Promise.all([loadReview(a.projectId, id, canComment && !a.viaToken ? a.admin.id : null), canWrite ? reviewCandidates(a.projectId) : Promise.resolve([])]);
+  return r ? json({ review: r, people, canWrite, canComment }) : fail(404, "Không tìm thấy vòng rà soát");
 }
 
 /** Sửa tên/hạn, thêm hoặc rút người rà soát, gửi lại bản đã sửa, chốt vòng. Token (AI) bị từ chối. */

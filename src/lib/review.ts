@@ -9,9 +9,16 @@ type Row = Record<string, unknown>;
 
 const take = (row: Row, keys: readonly string[]): Content => Object.fromEntries(keys.map((k) => [k, (row[k] ?? null) as Content[string]]));
 export const stepContent = (s: object) => take(s as Row, STEP_CONTENT);
-export const processContent = (p: object) => take(p as Row, PROCESS_CONTENT);
-/** Quy trình chỉ có mã và tên thì không có gì để rà soát ở phần chung, trừ khi nó chưa có bước nào. */
-export const needsGeneral = (p: Content, steps: number) => !steps || p.mark !== "keep" || ["description", "inputs", "outputs", "deadline", "rules"].some((k) => p[k]);
+/** Phần chung gồm cả thứ tự bước: đổi tên quy trình hay đảo bước cũng là đổi nội dung đã duyệt. */
+export const processContent = (p: object, steps: readonly { code: string | null; action: string }[]): Content => ({ ...take(p as Row, PROCESS_CONTENT), order: steps.map((s) => s.code || s.action.slice(0, 60)) });
+
+export type Past = { version: number; content: Content }[];
+/** Bản để so: bản gần nhất chính người này đã quyết định; chưa từng quyết định thì bản ngay trước. */
+export function baseline(past: Past, seen: number | null): { content: Content; mine: boolean } | null {
+  if (!past.length) return null;
+  const own = seen === null ? undefined : past.find((x) => x.version === seen);
+  return own ? { content: own.content, mine: true } : { content: past[past.length - 1].content, mine: false };
+}
 
 const norm = (v: unknown) => (Array.isArray(v) ? (v.length ? JSON.stringify(v) : "") : (v ?? "") === "" ? "" : JSON.stringify(v));
 /** Các trường khác nhau giữa hai bản: { trường: [trước, sau] }. Rỗng, null và danh sách rỗng coi như nhau. */

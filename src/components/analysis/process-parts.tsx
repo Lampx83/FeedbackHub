@@ -67,5 +67,5 @@ export function Notes({ notes, base, processId, stepId, canComment, reload }: { 
   );
 }
 
-export const FIELD_TEXT: Record<string, string> = { code: "Mã", actor: "Ai làm", action: "Việc", detail: "Chi tiết", input: "Đầu vào", output: "Đầu ra", deadline: "Thời hạn", nextCodes: "Bước tiếp", rejectTo: "Quay về khi không đạt", mark: "Đánh dấu", source: "Nguồn", systemNote: "Ghi nhận trên hệ thống", name: "Tên quy trình", description: "Mô tả", inputs: "Đầu vào", outputs: "Đầu ra", rules: "Quy tắc nghiệp vụ" };
+export const FIELD_TEXT: Record<string, string> = { code: "Mã", actor: "Ai làm", action: "Việc", detail: "Chi tiết", input: "Đầu vào", output: "Đầu ra", deadline: "Thời hạn", nextCodes: "Bước tiếp", rejectTo: "Quay về khi không đạt", mark: "Đánh dấu", source: "Nguồn", systemNote: "Ghi nhận trên hệ thống", name: "Tên quy trình", description: "Mô tả", inputs: "Đầu vào", outputs: "Đầu ra", rules: "Quy tắc nghiệp vụ", order: "Thứ tự bước" };
 export const show = (k: string, v: unknown) => (Array.isArray(v) ? v.join(", ") : k === "mark" ? MARK_TEXT[v as Mark] : v == null ? "" : String(v)) || "(trống)";

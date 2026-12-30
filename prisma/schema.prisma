@@ -533,7 +533,7 @@ model BizReviewProcess {
   @@index([processId])
 }
 
-/// Một mục phải rà soát: một bước (`stepId`), hoặc phần thông tin chung của quy trình (`stepId` rỗng).
+/// Một mục phải rà soát: một bước (`stepId`), hoặc phần thông tin chung và thứ tự bước của quy trình (`stepId` rỗng).
 model BizReviewItem {
   id         String           @id @default(cuid())
   entryId    String
@@ -541,13 +541,13 @@ model BizReviewItem {
   stepId     String?
   /// Tăng mỗi lần BA gửi lại bản đã sửa; quyết định chỉ có giá trị với đúng bản đã xem.
   version    Int              @default(1)
-  /// Nội dung đã chốt, và bản ngay trước đó (để chỉ ra chỗ đã đổi).
+  /// Nội dung đã chốt, và các bản trước [{ version, content }] để chỉ ra chỗ khác so với bản mỗi người đã xem.
   content    Json
-  prev       Json?
+  past       Json             @default("[]")
   position   Int              @default(0)
   /// Tình trạng lúc chốt vòng (agreed | returned | question | pending): sau đó không tính lại nữa.
   finalState String?
-  /// Bước đã bị lưu trữ trên bảng khi gửi lại.
+  /// BA đã bỏ bước này khỏi bảng: vẫn là một mục phải đồng ý, không tự biến mất.
   droppedAt  DateTime?
 
   decisions BizReviewDecision[]

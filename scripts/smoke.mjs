@@ -903,11 +903,11 @@ try {
       const item = (r, code) => r.entries[0].items.find((i) => i.content.code === code);
       const say = (cookie, list, verdict, reason, headers) => call("POST", `${U}/decisions`, { cookie, headers, body: { items: list.map((i) => ({ id: i.id, version: i.version })), verdict, ...(reason ? { reason } : {}) } });
       let r = await view();
-      const [a1, a2] = [item(r, "A1"), item(r, "A2")];
-      ok(a1 && a2 && r.total === 2 && r.count.pending === 2 && a1.content.systemNote === undefined, "vòng chụp đủ các bước, không kèm ghi chú nội bộ", JSON.stringify(r.count));
+      const [a1, a2, gen] = [item(r, "A1"), item(r, "A2"), r.entries[0].items.find((i) => !i.stepId)];
+      ok(a1 && a2 && gen?.content.order.join() === "A2,A1" && r.total === 3 && r.count.pending === 3 && a1.content.systemNote === undefined, "vòng chụp đủ các bước, không kèm ghi chú nội bộ", JSON.stringify(r.count));
       ok((await say(undefined, [a1], "agree", null, bearer)).status === 403 && (await say(T1.cookie, [a1], "agree")).status === 403 && (await say(V.cookie, [a1], "agree")).status === 403, "AI, người ngoài danh sách, người chỉ xem không quyết định được");
       ok((await say(RV.cookie, [a1], "return")).status === 400, "trả lại thì phải ghi lý do");
-      ok((await say(RV.cookie, [a1], "return", "Thiếu hạn mức")).status === 200 && (await say(RV.cookie, [a2], "agree")).status === 200 && (await say(BA.cookie, [a1, a2], "agree")).status === 200, "ghi quyết định của từng người");
+      ok((await say(RV.cookie, [a1], "return", "Thiếu hạn mức")).status === 200 && (await say(RV.cookie, [a2], "agree")).status === 200 && (await say(BA.cookie, [a1, a2, gen], "agree")).status === 200 && (await say(RV.cookie, [gen], "agree")).status === 200, "ghi quyết định của từng người");
       r = await view();
       ok(item(r, "A1").state === "returned" && item(r, "A2").state === "agreed", "một người trả lại là bị trả lại, không theo số đông", JSON.stringify(r.count));
       const qs = await call("POST", `${P}/notes`, { cookie: RV.cookie, body: { processId: pr.data.id, stepId: st2.data.id, kind: "question", body: "Ai duyệt thay?" } });
@@ -933,11 +933,31 @@ try {
       ok((await say(RV.cookie, [b1], "return", "Đổi ý")).status === 409, "chốt rồi không đổi quyết định được");
       const badge = async () => (await call("GET", `${P}/process`, { cookie: RV.cookie })).data.reviews[pr.data.id]?.state;
       const before = await badge();
-      await call("PATCH", `${P}/steps/${st2.data.id}`, { cookie: BA.cookie, body: { deadline: "1 ngày" } });
-      ok(before === "approved" && (await badge()) === "changed", "bảng ghi đã duyệt; sửa tiếp thì báo đã sửa sau khi duyệt", before);
+      await call("PATCH", `${P}/steps/${st2.data.id}`, { cookie: BA.cookie, body: { move: "down" } });
+      ok(before === "approved" && (await badge()) === "changed", "bảng ghi đã duyệt; đảo thứ tự bước thì báo đã sửa sau khi duyệt", before);
       const w2 = await call("POST", V0, { cookie: BA.cookie, body: { ...body, name: "Vòng 2" } });
       const U2 = `${V0}/${w2.data.id}`;
       const g2 = (await call("GET", U2, { cookie: BA.cookie })).data.review;
+      // Bỏ một bước phải được đồng ý, không tự biến mất; so với bản chính người đó đã xem.
+      const all2 = g2.entries[0].items;
+      const sayIn = (cookie, list, verdict = "agree") => call("POST", `${U2}/decisions`, { cookie, body: { items: list.map((i) => ({ id: i.id, version: i.version })), verdict } });
+      await sayIn(RV.cookie, all2);
+      await sayIn(BA.cookie, all2);
+      const tmp = await call("POST", `${P}/steps`, { cookie: BA.cookie, body: { processId: pr.data.id, code: "A3", actor: "Thủ thư", action: "Thu hồi" } });
+      const see = async () => (await call("GET", U2, { cookie: RV.cookie })).data.review.entries[0].items;
+      const find = (l, c) => l.find((i) => i.content.code === c && i.stepId);
+      await call("PATCH", U2, { cookie: BA.cookie, body: { resend: true } });
+      let l2 = await see();
+      ok(find(l2, "A3")?.state === "pending" && l2.find((i) => !i.stepId).state === "pending" && find(l2, "A1").state === "agreed", "thêm bước: bước mới và thứ tự bước phải xem lại, bước cũ giữ quyết định");
+      await sayIn(RV.cookie, l2.filter((i) => i.state === "pending"));
+      await sayIn(BA.cookie, l2.filter((i) => i.state === "pending"));
+      await call("DELETE", `${P}/steps/${tmp.data.id}`, { cookie: BA.cookie });
+      const rs3 = await call("PATCH", U2, { cookie: BA.cookie, body: { resend: true } });
+      l2 = await see();
+      ok(rs3.data.dropped === 1 && find(l2, "A3")?.removed && find(l2, "A3").state === "pending", "bỏ một bước: vẫn phải được đồng ý", JSON.stringify(rs3.data));
+      for (const deadline of ["3 ngày", "4 ngày"]) { await call("PATCH", `${P}/steps/${st1.data.id}`, { cookie: BA.cookie, body: { deadline } }); await call("PATCH", U2, { cookie: BA.cookie, body: { resend: true } }); }
+      const dA1 = find(await see(), "A1");
+      ok(dA1.diffMine && dA1.diff.deadline?.join() === "2 ngày,4 ngày", "gửi lại hai lần: thấy đủ khác biệt so với bản mình đã xem", JSON.stringify(dA1.diff));
       const out = g2.reviewers.map((x) => x.id);
       ok((await call("PATCH", U2, { cookie: BA.cookie, body: { removeReviewer: out[0] } })).status === 200 && (await call("PATCH", U2, { cookie: BA.cookie, body: { removeReviewer: out[1] } })).status === 409, "rút được người rà soát nhưng phải còn ít nhất một");
       const c2 = await call("PATCH", U2, { cookie: BA.cookie, body: { close: true } });

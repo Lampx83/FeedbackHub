@@ -34,7 +34,7 @@ CREATE TABLE "BizReviewItem" (
     "stepId" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
     "content" JSONB NOT NULL,
-    "prev" JSONB,
+    "past" JSONB NOT NULL DEFAULT '[]',
     "position" INTEGER NOT NULL DEFAULT 0,
     "finalState" TEXT,
     "droppedAt" TIMESTAMP(3),

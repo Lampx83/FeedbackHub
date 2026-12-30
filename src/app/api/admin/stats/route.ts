@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { analysisSummary } from "@/lib/analysis-db";
-import { projectFilter, projectScope } from "@/lib/admin-access";
+import { allows, projectFilter, projectScope } from "@/lib/admin-access";
 import { requireAdminApi } from "@/lib/admin-session";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -102,7 +102,7 @@ export async function GET(req: Request) {
   // Quy trình và kiểm thử: chỉ dự án đã bật.
   const analysis = await Promise.all(
     projects.map((p) => ({ p, f: projectFeatures(p) })).filter(({ f }) => f.processTable || f.testing)
-      .map(async ({ p, f }) => ({ slug: p.slug, name: p.name, processTable: f.processTable, testing: f.testing, ...(await analysisSummary(p.id, f)), ...(f.processTable ? await reviewCounts(p.id, a.admin.id) : { reviewMine: 0, reviewReturned: 0 }) })),
+      .map(async ({ p, f }) => ({ slug: p.slug, name: p.name, processTable: f.processTable, testing: f.testing, ...(await analysisSummary(p.id, f)), ...(f.processTable ? await reviewCounts(p.id, scope.all || allows(scope.roles.get(p.id) ?? "viewer", "comment") ? a.admin.id : null) : { reviewMine: 0, reviewReturned: 0 }) })),
   );
 
   return json({
