@@ -162,7 +162,7 @@ function StepTable({ steps, onOpen }: { steps: Step[]; onOpen: (id: string) => v
                 <td className="px-3 py-2 text-[13px]">{s.deadline ?? "–"}</td>
                 <td className="px-3 py-2"><MarkBadge mark={s.mark} /></td>
                 <td className="px-3 py-2"><SystemBadge status={s.system} /></td>
-                <td className="px-3 py-2 font-mono text-[13px]">{s.functions.length ? s.functions.map((f) => f.code).join(", ") : <span className="font-sans text-muted">chưa nối</span>}</td>
+                <td className="px-3 py-2 font-mono text-[13px]">{s.functions.length ? s.functions.map((f) => f.code).join(", ") : <span className="whitespace-nowrap font-sans text-muted">chưa nối</span>}</td>
               </tr>
             );
           })}

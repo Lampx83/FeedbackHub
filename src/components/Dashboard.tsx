@@ -53,6 +53,8 @@ function Tile({ label, value, sub, href, tone }: { label: string; value: React.R
   );
 }
 
+const showLatest = (el: HTMLDivElement | null) => { if (el) el.scrollLeft = el.scrollWidth; };
+
 /** Đường 2px, chấm ≥ 8px có viền nền khi di chuột, lưới mờ, chú giải luôn có, kèm bảng số liệu cho người không nhìn được màu. */
 function TrendChart({ series }: { series: Day[] }) {
   const W = 720, H = 230, ml = 34, mr = 10, mt = 10, mb = 26;
@@ -76,19 +78,20 @@ function TrendChart({ series }: { series: Day[] }) {
         <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: "var(--series-2)" }} aria-hidden />Đã hoàn thành <strong className="tabular-nums">{totals.d}</strong></span>
       </div>
       <div className="relative">
-        <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[34rem]" role="img" aria-label={`Số góp ý mới và đã hoàn thành mỗi ngày trong ${n} ngày qua. Xem bảng số liệu bên dưới để đọc chi tiết.`}>
+        {/* Màn hẹp: cuộn ngang được và mở sẵn ở ngày gần nhất. */}
+        <div className="overflow-x-auto" ref={showLatest}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[30rem] sm:min-w-0" role="img" aria-label={`Số góp ý mới và đã hoàn thành mỗi ngày trong ${n} ngày qua. Xem bảng số liệu bên dưới để đọc chi tiết.`}>
           {[0, 1, 2, 3, 4].map((k) => {
             const v = (max / 4) * k;
             return (
               <g key={k}>
                 <line x1={ml} x2={W - mr} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth="1" strokeDasharray={k ? "3 4" : undefined} />
-                <text x={ml - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{v}</text>
+                <text x={ml - 6} y={y(v) + 4} textAnchor="end" fontSize="12" fill="var(--muted)">{v}</text>
               </g>
             );
           })}
           {series.map((s, i) => (i % step === 0 || i === n - 1) && (n - 1 - i >= step / 2 || i === n - 1) ? (
-            <text key={s.date} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize="11" fill="var(--muted)">{dm(s.date)}</text>
+            <text key={s.date} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} fontSize="12" fill="var(--muted)">{dm(s.date)}</text>
           ) : null)}
           <path d={line("done")} fill="none" stroke="var(--series-2)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
           <path d={line("created")} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
@@ -307,7 +310,7 @@ export function Dashboard({ projects }: { projects: { slug: string; name: string
             </Alert>
           ) : null}
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[2fr_3fr]">
             <Card className="p-4 sm:p-5">
               <h2 className="text-base font-semibold">Đang chờ ai</h2>
               <p className="mb-3 text-[13px] text-muted">Việc đang mở nằm ở phía mình hay phía người gửi.</p>
@@ -322,11 +325,11 @@ export function Dashboard({ projects }: { projects: { slug: string; name: string
           {data.analysis.length ? (
             <section aria-labelledby="fh-analysis">
               <h2 id="fh-analysis" className="mb-2 text-base font-semibold">Quy trình và kiểm thử</h2>
-              <div className={`grid gap-4 ${data.analysis.length > 1 ? "xl:grid-cols-2" : ""}`}>{data.analysis.map((a) => <AnalysisCard key={a.slug} a={a} detailed={!!project || data.analysis.length === 1} />)}</div>
+              <div className={`grid grid-cols-1 gap-4 ${data.analysis.length > 1 ? "xl:grid-cols-2" : ""}`}>{data.analysis.map((a) => <AnalysisCard key={a.slug} a={a} detailed={!!project || data.analysis.length === 1} />)}</div>
             </section>
           ) : null}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="p-4 sm:p-5">
               <h2 className="mb-3 text-base font-semibold">Theo trạng thái</h2>
               <BarRows rows={statusRows} href={(s) => `/board?${project ? `project=${encodeURIComponent(project)}&` : ""}status=${s}`} />
@@ -337,7 +340,7 @@ export function Dashboard({ projects }: { projects: { slug: string; name: string
             </Card>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="p-4 sm:p-5">
               <h2 className="text-base font-semibold">Cần chú ý</h2>
               <p className="mb-1 text-[13px] text-muted">Việc chờ lâu nhất, chưa xong.</p>

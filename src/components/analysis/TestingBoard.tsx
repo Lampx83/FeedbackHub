@@ -166,8 +166,8 @@ function FunctionTable({ list, onOpen }: { list: Fn[]; onOpen: (id: string) => v
           <tr key={f.id} className="border-t border-line align-top">
             <td className="px-3 py-2 pl-4"><NameCell f={f} onOpen={onOpen} /></td>
             <td className="px-3 py-2 text-[13px]">{f.accounts ?? "–"}</td>
-            <td className="px-3 py-2 text-[13px]">{f.steps.length ? f.steps.map((s) => s.code ?? s.action).join(", ") : <span className="text-muted">chưa nối</span>}</td>
-            <td className="px-3 py-2 text-right tabular-nums">{f.cases.length || <span className="text-muted">chưa có</span>}</td>
+            <td className="px-3 py-2 text-[13px]">{f.steps.length ? f.steps.map((s) => s.code ?? s.action).join(", ") : <span className="whitespace-nowrap text-muted">chưa nối</span>}</td>
+            <td className="px-3 py-2 text-right tabular-nums">{f.cases.length || <span className="whitespace-nowrap text-muted">chưa có</span>}</td>
             <td className="px-3 py-2"><FnBadge status={f.status} /></td>
             <td className="px-3 py-2"><DevBadge state={f.devState} status={f.status} /></td>
           </tr>
