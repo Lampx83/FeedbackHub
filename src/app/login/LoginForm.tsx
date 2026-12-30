@@ -50,19 +50,19 @@ export function LoginForm({ googleClientId }: { googleClientId?: string }) {
     enterConsole();
   }
 
-  // Google chỉ phục vụ nút trên https hoặc localhost (đọc ở trình duyệt; lúc dựng trên máy chủ coi như chưa có).
-  const httpsOk = useSyncExternalStore(
+  // Google chỉ phục vụ nút trên https hoặc localhost, chỉ trình duyệt mới biết chắc. Lúc dựng trên máy chủ là null (chưa biết):
+  // vẫn giữ sẵn chỗ cho nút để khung đăng nhập không xê dịch khi nút hiện ra; chỉ bỏ chỗ khi chắc chắn không dùng được.
+  const googleOk = useSyncExternalStore<boolean | null>(
     () => () => {},
     () => window.location.protocol === "https:" || window.location.hostname === "localhost",
-    () => false,
+    () => null,
   );
-  const googleOk = Boolean(googleClientId) && httpsOk;
 
   return (
     <Card className="p-5">
-      {googleOk && googleClientId ? (
+      {googleClientId && googleOk !== false ? (
         <div className="mb-4 space-y-4">
-          <GoogleButton clientId={googleClientId} onCredential={(c) => void viaGoogle(c)} onError={setError} />
+          <GoogleButton clientId={googleClientId} enabled={googleOk === true} onCredential={(c) => void viaGoogle(c)} onError={setError} />
           <div className="flex items-center gap-3 text-xs text-muted">
             <span className="h-px flex-1 bg-line" />
             hoặc dùng email và mật khẩu
