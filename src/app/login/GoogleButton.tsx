@@ -31,8 +31,8 @@ function loadScript(): Promise<void> {
   return scriptPromise;
 }
 
-/** Nút "Đăng nhập bằng Google" của chính Google (Google Identity Services). Chỉ chạy được trên https hoặc localhost. */
-export function GoogleButton({ clientId, onCredential, onError }: { clientId: string; onCredential: (credential: string) => void; onError: (message: string) => void }) {
+/** Nút "Đăng nhập bằng Google" của chính Google (Google Identity Services). Chỉ chạy được trên https hoặc localhost: `enabled` = false thì chỉ giữ chỗ, chưa tải mã của Google. */
+export function GoogleButton({ clientId, enabled, onCredential, onError }: { clientId: string; enabled: boolean; onCredential: (credential: string) => void; onError: (message: string) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const handlers = useRef({ onCredential, onError });
   useEffect(() => {
@@ -40,6 +40,7 @@ export function GoogleButton({ clientId, onCredential, onError }: { clientId: st
   });
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     loadScript()
       .then(() => {
@@ -52,7 +53,8 @@ export function GoogleButton({ clientId, onCredential, onError }: { clientId: st
     return () => {
       cancelled = true;
     };
-  }, [clientId]);
+  }, [clientId, enabled]);
 
-  return <div ref={host} className="flex min-h-[44px] justify-center" />;
+  // Chiều cao cố định: lúc Google thay nút tạm bằng nút thật, hai nút nằm chồng nhau trong chốc lát và sẽ đẩy cả khung nếu để tự giãn.
+  return <div ref={host} className="flex h-[44px] justify-center overflow-y-clip" />;
 }

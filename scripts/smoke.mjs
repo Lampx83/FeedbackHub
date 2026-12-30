@@ -293,6 +293,8 @@ try {
     // Màu lễ phải gắn trong <head> bằng script đồng bộ (không nháy màu gốc), và không đi theo widget.
     const head = loginHtml.slice(0, loginHtml.indexOf("</head>"));
     ok(head.includes('setAttribute("data-mua"') && !widgetFiles.includes("data-mua") && !/[{,]\s*trang:/.test(await decoOwn.clone().text()), "màu ngày lễ gắn trong <head> trước lần vẽ đầu, không có trong widget nhúng");
+    // Bật Google thì HTML từ máy chủ đã chừa chỗ cho nút (khung đăng nhập không xê dịch); chưa bật thì không có gì.
+    ok(loginHtml.includes("hoặc dùng email và mật khẩu") === (gbad.status === 401) && !loginHtml.includes("accounts.google.com/gsi"), "trang đăng nhập giữ sẵn chỗ cho nút Google ngay từ máy chủ");
     ok(frame.status === 200 && frame.headers.get("x-frame-options") === "SAMEORIGIN" && frame.headers.get("content-security-policy") === "frame-ancestors 'self'" && page.headers.get("x-frame-options") === "DENY", "chỉ trang xem trước widget được nhúng khung, và chỉ cùng nguồn");
     await set({ theme: themeBefore, features: { typePicker: "select", titleField: true, bodyField: "optional", history: "below", afterSend: "stay", contactFields: "optional", intro: "", devices: "all", visibleRoles: [], showPaths: [], showPath: true, pushPrompt: true, pageRules: [] } });
   }
