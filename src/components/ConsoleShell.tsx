@@ -7,11 +7,13 @@ import { api } from "./api";
 import { NotificationBell } from "./NotificationBell";
 import { useLoader } from "./useLoader";
 
-const NAV: readonly { href: string; label: string; icon: string; superOnly?: boolean }[] = [
+const NAV: readonly { href: string; label: string; icon: string; superOnly?: boolean; part?: "process" | "testing" }[] = [
   { href: "/", label: "Tổng quan", icon: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V11z" },
   { href: "/projects", label: "Dự án", icon: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" },
   { href: "/inbox", label: "Cần quyết định", icon: "M4 13h4l2 3h4l2-3h4M4 13V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v7M4 13v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" },
   { href: "/board", label: "Góp ý", icon: "M4 5h16v11H8l-4 4V5z" },
+  { href: "/process", label: "Quy trình", icon: "M4 5h6v5H4zM14 14h6v5h-6zM7 10v4a2 2 0 0 0 2 2h5", part: "process" },
+  { href: "/testing", label: "Kiểm thử", icon: "M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10", part: "testing" },
   { href: "/trash", label: "Thùng rác", icon: "M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" },
   { href: "/keys", label: "Khoá operator", icon: "M15 7a4 4 0 1 1-3.9 4.9L4 19v2h3v-2h2v-2h2l1.9-1.9A4 4 0 0 1 15 7z", superOnly: true },
   { href: "/users", label: "Tài khoản", icon: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1", superOnly: true },
@@ -42,7 +44,7 @@ function Icon({ d }: { d: string }) {
   );
 }
 
-export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, children }: { hubName: string; adminName: string; adminEmail: string; superAdmin: boolean; children: React.ReactNode }) {
+export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, parts, children }: { hubName: string; adminName: string; adminEmail: string; superAdmin: boolean; /** Phần nào có ít nhất một dự án đang bật: chỉ khi đó mới hiện ở menu. */ parts: { process: boolean; testing: boolean }; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -59,7 +61,7 @@ export function ConsoleShell({ hubName, adminName, adminEmail, superAdmin, child
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1 p-3" aria-label="Điều hướng chính">
-      {NAV.filter((n) => superAdmin || !n.superOnly).map((n) => {
+      {NAV.filter((n) => (superAdmin || !n.superOnly) && (!n.part || parts[n.part])).map((n) => {
         const active = isActive(path, n.href);
         return (
           <Link

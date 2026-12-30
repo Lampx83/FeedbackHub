@@ -207,6 +207,11 @@ export async function transition(
       : {}),
   };
   const updated = await prisma.feedback.update({ where: { id: fb.id }, data });
+  // Góp ý sinh từ kiểm thử đã xong: chức năng chuyển "đã sửa", người kiểm thấy nó trong danh sách cần kiểm lại.
+  // Dựa vào liên kết do hub tự ghi ở kết quả kiểm, không dựa vào contentRef (người gửi đặt được).
+  if (to === "done" && !opts.autoClosed) {
+    await prisma.testFunction.updateMany({ where: { projectId: project.id, results: { some: { feedbackId: fb.id } } }, data: { devState: "fixed", fixedAt: now } });
+  }
   if (f.guardrail) notifyExternal(project, updated, "guardrail");
   // Người gửi trả lời câu hỏi (góp ý về lại hàng đợi) hoặc báo chưa đúng ý: người phụ trách phải được báo như mọi tin nhắn khác.
   const said = opts.message?.role === "user" && (opts.message.kind ?? "chat") === "chat" ? opts.message.body : f.userVerdict === "rejected" ? "Người gửi báo kết quả chưa đúng ý." : null;

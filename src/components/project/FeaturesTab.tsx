@@ -41,6 +41,7 @@ export function FeaturesTab({ project, save }: { project: ProjectData; save: Sav
         <EntryPointsSection key={rev} project={project} save={save} />
         <PageRulesSection project={project} save={save} />
         {project.mode === "execute" ? <ApprovalSection project={project} save={save} /> : null}
+        <AnalysisSection project={project} save={save} />
         <ModelsSection project={project} save={save} />
       </div>
       <div className="min-w-0 max-xl:order-first">
@@ -202,6 +203,29 @@ function EntryPointsSection({ project, save }: { project: ProjectData; save: Sav
         }}
         onReset={() => setV(init())}
       />
+    </Card>
+  );
+}
+
+/** Bảng quy trình và kiểm thử: phần nội bộ trên hub, không đổi gì ở hộp góp ý của người dùng. */
+function AnalysisSection({ project, save }: { project: ProjectData; save: Save }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function set(features: { processTable?: boolean; testing?: boolean }) {
+    setBusy(true);
+    const r = await save({ features });
+    setBusy(false);
+    setError(r.ok ? null : r.error);
+  }
+  return (
+    <Card className="p-5">
+      <h2 className="text-base font-semibold">Phân tích nghiệp vụ và kiểm thử</h2>
+      <p className="mt-1 text-sm leading-relaxed text-muted">Dành cho nhóm phân tích và nhóm kiểm thử, làm ngay trên hub. Hộp góp ý của người dùng không thay đổi. Tắt đi thì dữ liệu vẫn được giữ.</p>
+      <div className="mt-2 divide-y divide-line">
+        <Switch checked={project.features.processTable} disabled={busy} onChange={(v) => void set({ processTable: v })} label="Bảng quy trình nghiệp vụ" description="Quy trình, từng bước theo vai trò, điểm cần xác nhận, sơ đồ tự vẽ. Nhập và xuất Excel." />
+        <Switch checked={project.features.testing} disabled={busy} onChange={(v) => void set({ testing: v })} label="Kiểm thử" description="Danh mục chức năng, kịch bản, đợt kiểm, ma trận kết quả của từng người, danh sách cần kiểm lại. Kết quả chưa đạt chuyển thành góp ý được." />
+      </div>
+      {error ? <p role="alert" className="mt-2 text-sm text-danger">{error}</p> : null}
     </Card>
   );
 }

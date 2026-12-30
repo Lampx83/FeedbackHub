@@ -6,7 +6,7 @@ import { contrastWarnings, parseTheme } from "@/lib/theme";
 import { mailConfigured, projectNotify } from "@/lib/notify";
 import { ProjectSettings } from "@/components/project/ProjectSettings";
 import { redirect } from "next/navigation";
-import { roleOn } from "@/lib/admin-access";
+import { allows, roleOn } from "@/lib/admin-access";
 import { requireAdminPage } from "../../../auth";
 
 export const metadata = { title: "Cài đặt dự án" };
@@ -27,7 +27,7 @@ export default async function ProjectPage({ params, searchParams }: Props) {
   const role = p ? await roleOn(admin, p.id) : null;
   if (!p || !role) notFound();
   // Người chỉ xem / BA không có trang cài đặt: đưa tới trang chi tiết dự án.
-  if (role === "viewer" || role === "analyst") redirect(`/projects/${slug}`);
+  if (!allows(role, "manage")) redirect(`/projects/${slug}`);
   const theme = parseTheme(p.theme);
   const themeValue = theme.ok ? theme.value : {};
   return (

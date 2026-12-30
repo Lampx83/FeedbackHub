@@ -70,11 +70,19 @@ body {
 :root {
   --series-1: #2a78d6;
   --series-2: #eb6834;
+  /* Trạng thái (đạt, một phần, chưa đạt, không kiểm được, chưa kiểm): chỉ dùng cho trạng thái, luôn đi kèm chữ. */
+  --st-pass: #0ca30c;
+  --st-partial: #fab219;
+  --st-fail: #d03b3b;
+  --st-blocked: #7a5cc4;
+  --st-none: #b9c0cb;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --series-1: #3987e5;
     --series-2: #d95926;
+    --st-blocked: #9a80dd;
+    --st-none: #4d5663;
   }
 }
 

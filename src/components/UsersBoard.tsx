@@ -7,12 +7,12 @@ import { useLoader } from "./useLoader";
 import { AddButton, ConfirmDialog, Modal } from "./ui/Modal";
 import { Alert, Badge, Button, Card, CopyButton, EmptyState, Field, Input, PageHeader, SearchInput, Select, Spinner, Switch, Toolbar } from "./ui/primitives";
 
-type Role = "manager" | "analyst" | "viewer";
+type Role = "manager" | "analyst" | "tester" | "reviewer" | "viewer";
 type Member = { role: Role; project: { slug: string; name: string } };
 type User = { id: string; email: string; name: string; superAdmin: boolean; disabled: boolean; createdAt: string; memberships: Member[] };
 type Data = { users: User[]; projects: { slug: string; name: string }[]; selfId: string };
 
-const ROLE_TEXT: Record<Role, string> = { manager: "Quản trị dự án", analyst: "Điều phối yêu cầu (BA)", viewer: "Chỉ xem" };
+const ROLE_TEXT: Record<Role, string> = { manager: "Quản trị dự án", analyst: "Điều phối yêu cầu (BA)", tester: "Người kiểm thử", reviewer: "Rà soát nghiệp vụ", viewer: "Chỉ xem" };
 
 /** Mật khẩu ngẫu nhiên 16 ký tự (bỏ ký tự dễ nhầm), sinh ngay trên trình duyệt. */
 function randomPassword() {
@@ -236,6 +236,8 @@ function UserDialog({ user, projects, isSelf, onClose, onSaved }: { user: User |
                       <option value="">Không gán</option>
                       <option value="manager">{ROLE_TEXT.manager}</option>
                       <option value="analyst">{ROLE_TEXT.analyst}</option>
+                      <option value="tester">{ROLE_TEXT.tester}</option>
+                      <option value="reviewer">{ROLE_TEXT.reviewer}</option>
                       <option value="viewer">{ROLE_TEXT.viewer}</option>
                     </Select>
                   </li>

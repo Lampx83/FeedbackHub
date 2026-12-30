@@ -4,7 +4,7 @@ export const DELIVER_LABEL: Record<string, string> = { branch: "Mở nhánh ch�
 
 export const ROLE_LABEL: Record<string, string> = { user: "Người gửi", admin: "Quản trị", ai: "AI" };
 export const ACTOR_LABEL: Record<string, string> = { human: "Người", ai: "AI", ai_manual: "AI (làm tay)", system: "Hệ thống" };
-export const SOURCE_LABEL: Record<string, string> = { widget: "Nút nổi", board: "Bảng góp ý", api: "API", import: "Nhập từ nơi khác", system: "Hệ thống" };
+export const SOURCE_LABEL: Record<string, string> = { widget: "Nút nổi", board: "Bảng góp ý", api: "API", import: "Nhập từ nơi khác", system: "Hệ thống", test: "Kiểm thử" };
 export const VERIFY_LABEL: Record<string, string> = { pass: "Đạt", fail: "Không đạt", skipped: "Bỏ qua" };
 export const VERDICT_LABEL: Record<string, string> = { accepted: "Chấp nhận", rejected: "Từ chối" };
 
