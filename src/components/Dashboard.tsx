@@ -22,7 +22,7 @@ type Stats = {
   recent: Row[];
   analysis: Analysis[];
 };
-type Analysis = AnalysisSummary & { slug: string; name: string; processTable: boolean; testing: boolean };
+type Analysis = AnalysisSummary & { slug: string; name: string; processTable: boolean; testing: boolean; reviewMine: number; reviewReturned: number };
 
 const PERIODS = [7, 30, 90] as const;
 
@@ -218,6 +218,8 @@ function AnalysisCard({ a, detailed }: { a: Analysis; detailed: boolean }) {
     ] : []),
   ];
   const todo = [
+    { n: a.reviewMine, label: "mục quy trình chờ bạn rà soát", href: `/process?project=${s}&tab=review` },
+    { n: a.reviewReturned, label: "mục quy trình bị trả lại", href: `/process?project=${s}&tab=review` },
     { n: a.openQuestions, label: "điểm cần xác nhận nghiệp vụ", href: `/process?project=${s}&filter=question` },
     ...(a.testing ? [
       { n: a.waitingDev, label: "chức năng chờ nhóm phát triển", href: `/testing?project=${s}&tab=functions&filter=dev` },

@@ -158,6 +158,7 @@ model Project {
   bizNotes   BizNote[]
   functions  TestFunction[]
   testRounds TestRound[]
+  reviews    BizReview[]
 }
 
 /// Người gửi đề nghị không dùng dữ liệu của mình cho nghiên cứu (điều 6 của điều khoản nghiên cứu). Góp ý của họ vẫn
@@ -272,12 +273,12 @@ model Feedback {
   // ── Nghiên cứu (chỉ thêm; xem docs/RESEARCH.md) ──────────────────────────────────────
   /// { consentVersion, optedOut, assigned: { <key>: <arm> }, received: { <key>: { arm, how, at } } }.
   /// `assigned` do hub đặt lúc tạo (máy không đặt được); `received` = điều kiện người dùng THỰC NHẬN.
-  research        Json?
+  research     Json?
   /// Mô hình THẬT đã chạy ở lượt gần nhất (đọc từ đầu ra của agent), khác `aiModel` là mô hình được yêu cầu.
-  aiModelRun      String?
+  aiModelRun   String?
   /// Phiên bản CLI của agent và băm mẫu prompt ở lượt gần nhất — để biết số liệu sinh ra từ cấu hình nào.
-  agentVersion    String?
-  promptHash      String?
+  agentVersion String?
+  promptHash   String?
 
   votes     Int      @default(1)
   createdAt DateTime @default(now())
@@ -408,8 +409,9 @@ model BizProcess {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  steps BizStep[]
-  notes BizNote[]
+  steps   BizStep[]
+  notes   BizNote[]
+  reviews BizReviewProcess[]
 
   @@unique([projectId, code])
 }
@@ -489,6 +491,99 @@ model BizRevision {
   createdAt DateTime @default(now())
 
   @@index([stepId, createdAt])
+}
+
+/// Vòng rà soát: chốt một bản của vài quy trình, gửi cho đơn vị nghiệp vụ đồng ý hoặc trả lại từng bước.
+model BizReview {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  name       String
+  note       String?
+  dueAt      DateTime?
+  openedBy   String
+  openedById String?
+  createdAt  DateTime  @default(now())
+  closedAt   DateTime?
+  closedBy   String?
+
+  processes BizReviewProcess[]
+  reviewers BizReviewer[]
+
+  @@index([projectId, createdAt])
+}
+
+/// Một quy trình nằm trong vòng rà soát. `approved` chỉ có giá trị khi vòng đã chốt.
+model BizReviewProcess {
+  id        String     @id @default(cuid())
+  reviewId  String
+  review    BizReview  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  processId String
+  process   BizProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+  /// Mã và tên lúc chốt bản.
+  code      String
+  name      String
+  position  Int        @default(0)
+  approved  Boolean?
+
+  items BizReviewItem[]
+
+  @@unique([reviewId, processId])
+  @@index([processId])
+}
+
+/// Một mục phải rà soát: một bước (`stepId`), hoặc phần thông tin chung của quy trình (`stepId` rỗng).
+model BizReviewItem {
+  id         String           @id @default(cuid())
+  entryId    String
+  entry      BizReviewProcess @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  stepId     String?
+  /// Tăng mỗi lần BA gửi lại bản đã sửa; quyết định chỉ có giá trị với đúng bản đã xem.
+  version    Int              @default(1)
+  /// Nội dung đã chốt, và bản ngay trước đó (để chỉ ra chỗ đã đổi).
+  content    Json
+  prev       Json?
+  position   Int              @default(0)
+  /// Tình trạng lúc chốt vòng (agreed | returned | question | pending): sau đó không tính lại nữa.
+  finalState String?
+  /// Bước đã bị lưu trữ trên bảng khi gửi lại.
+  droppedAt  DateTime?
+
+  decisions BizReviewDecision[]
+
+  @@index([entryId, position])
+}
+
+model BizReviewer {
+  id        String    @id @default(cuid())
+  reviewId  String
+  review    BizReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  adminId   String
+  name      String
+  removedAt DateTime?
+
+  decisions BizReviewDecision[]
+
+  @@unique([reviewId, adminId])
+  @@index([adminId])
+}
+
+/// Quyết định của một người ở một mục. Chỉ thêm, không sửa: đổi ý là thêm dòng mới.
+model BizReviewDecision {
+  id         String        @id @default(cuid())
+  itemId     String
+  item       BizReviewItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  reviewerId String
+  reviewer   BizReviewer   @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  version    Int
+  /// agree | return
+  verdict    String
+  reason     String?
+  createdAt  DateTime      @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([reviewerId])
 }
 
 /// Chức năng của hệ thống được kiểm thử.

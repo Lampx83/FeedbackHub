@@ -22,6 +22,18 @@ export const stepPatch = z.object({ ...step, ...links, move: z.enum(["up", "down
 export const noteCreate = z.object({ processId: z.string().max(40), stepId: z.string().max(40).optional(), kind: z.enum(["comment", "question"]).default("comment"), body: name(10000), askWho: text(120).optional() });
 export const noteAnswer = z.object({ answer: name(10000) });
 
+const ids = (max: number) => z.array(z.string().max(40)).min(1, "Chọn ít nhất một mục").max(max);
+export const reviewCreate = z.object({ name: name(120), note: text(2000).optional(), dueAt: z.iso.date().nullable().optional(), processIds: ids(500), reviewerIds: ids(50) });
+export const reviewPatch = z.object({
+  name: name(120), note: text(2000), dueAt: z.iso.date().nullable(),
+  addReviewer: z.string().max(40), removeReviewer: z.string().max(40),
+  /** Gửi lại: chụp bản mới của các mục đã sửa trên bảng. */
+  resend: z.literal(true),
+  close: z.literal(true),
+}).partial().refine((v) => [v.addReviewer, v.removeReviewer, v.resend, v.close].filter(Boolean).length <= 1, "Mỗi lần chỉ làm một việc");
+export const decisionPost = z.object({ items: z.array(z.object({ id: z.string().max(40), version: z.number().int().min(1) })).min(1).max(1000), verdict: z.enum(["agree", "return"]), reason: text(4000).optional() })
+  .refine((v) => v.verdict === "agree" || Boolean(v.reason), { path: ["reason"], message: "Trả lại thì ghi rõ lý do" });
+
 const fn = { code, name: name(300), groupName: text(60), accounts: text(1000), description: text(20000), devState: z.enum(DEV_STATES), devReply: text(10000), howToCheck: text(10000) };
 export const functionCreate = z.object(fn).partial().required({ code: true, name: true });
 export const functionPatch = z.object({ ...fn, stepIds: z.array(z.string().max(40)).max(200) }).partial();

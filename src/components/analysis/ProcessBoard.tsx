@@ -5,36 +5,30 @@ import { useEffect, useMemo, useState } from "react";
 import type { ProcessView } from "@/lib/analysis-db";
 import { layoutFlow, MARKS, MARK_TEXT, SYSTEM_TEXT, type Mark } from "@/lib/process";
 import { api } from "../api";
-import { formatDateTime, timeAgo } from "../format";
+import { timeAgo } from "../format";
 import { AddButton, ConfirmDialog, Modal } from "../ui/Modal";
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, SearchInput, Select, Spinner, Textarea, Toolbar } from "../ui/primitives";
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, SearchInput, Select, Spinner, Textarea, Toolbar } from "../ui/primitives";
 import { useLoader } from "../useLoader";
+import { FIELD_TEXT, MarkBadge, Notes, openQuestions, show } from "./process-parts";
+import { ReviewBadge, ReviewBoard, type Badges } from "./ReviewBoard";
 import { FnBadge, Legend, ProjectSelect, Prose, Segmented, SheetButtons, SidePanel, StackBar, SystemBadge, SYSTEM_COLOR, type Json, type ProjectOption, type Segment } from "./shared";
 
 type Proc = Json<ProcessView>;
 type Step = Proc["steps"][number];
-type Note = Proc["notes"][number];
 type Fn = { id: string; code: string; name: string };
-type Data = { processes: Proc[]; functions: Fn[]; canWrite: boolean; canComment: boolean };
+type Data = { processes: Proc[]; functions: Fn[]; reviews: Badges; canWrite: boolean; canComment: boolean };
 type View = "table" | "roles" | "flow";
 const VIEWS: { id: View; label: string }[] = [{ id: "table", label: "Bảng bước" }, { id: "roles", label: "Theo vai trò" }, { id: "flow", label: "Sơ đồ" }];
 const FILTERS = [["", "Mọi bước"], ["question", "Còn điểm cần xác nhận"], ["nofn", "Chưa nối chức năng"], ["no", "Hệ thống chưa có"], ["partial", "Hệ thống có một phần"], ["unknown", "Chưa rõ hệ thống"], ["changed", "Sửa, bổ sung, thừa"]] as const;
 
-const MARK_CLS: Record<Mark, string> = {
-  keep: "bg-surface-2 text-muted ring-1 ring-inset ring-line",
-  edit: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-300",
-  add: "bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-300",
-  remove: "bg-red-100 text-red-900 dark:bg-red-400/15 dark:text-red-300",
-};
-const MarkBadge = ({ mark }: { mark: string }) => <Badge className={MARK_CLS[mark as Mark] ?? MARK_CLS.keep}>{MARK_TEXT[mark as Mark] ?? mark}</Badge>;
-const openQuestions = (notes: Note[]) => notes.filter((n) => n.kind === "question" && !n.answeredAt).length;
-
-export function ProcessBoard({ slug, projects, initial }: { slug: string; projects: ProjectOption[]; initial: { view: string; filter: string; step: string } }) {
+export function ProcessBoard({ slug, projects, initial }: { slug: string; projects: ProjectOption[]; initial: { view: string; filter: string; step: string; tab: string; review: string } }) {
   const base = `/api/admin/projects/${encodeURIComponent(slug)}`;
   const { data, error, reload } = useLoader<Data>(`${base}/process`, 60000);
   const [view, setView] = useState<View>(VIEWS.some((v) => v.id === initial.view) ? (initial.view as View) : "table");
   const [filter, setFilter] = useState(FILTERS.some((f) => f[0] === initial.filter) ? initial.filter : "");
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"board" | "review">(initial.tab === "review" ? "review" : "board");
+  const [reviewId, setReviewId] = useState(initial.review);
   const [stepId, setStepId] = useState(initial.step);
   const [procEdit, setProcEdit] = useState<Proc | "new" | null>(null);
   const [adding, setAdding] = useState<Proc | null>(null);
@@ -59,17 +53,28 @@ export function ProcessBoard({ slug, projects, initial }: { slug: string; projec
   const asked = all.reduce((n, p) => n + openQuestions(p.notes) + p.steps.reduce((m, s) => m + openQuestions(s.notes), 0), 0);
   const cur = all.flatMap((p) => p.steps.map((s) => ({ p, s }))).find((x) => x.s.id === stepId) ?? null;
 
+  // Địa chỉ trang theo đúng vòng đang xem, để BA chép gửi cho người rà soát.
+  const go = (t: "board" | "review", review = "") => {
+    setTab(t);
+    setReviewId(review);
+    const u = new URL(window.location.href);
+    u.searchParams.set("project", slug);
+    for (const [k, v] of [["tab", t === "review" ? t : ""], ["review", review], ["step", ""]]) if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+    window.history.replaceState(null, "", u);
+  };
   return (
     <div>
-      <PageHeader title="Quy trình nghiệp vụ" description="Bảng là bản chính; sơ đồ được vẽ tự động từ bảng. Bấm một bước để xem chi tiết, trao đổi và nối với chức năng.">
+      <PageHeader title="Quy trình nghiệp vụ" description={tab === "review" ? "Chốt một bản quy trình, gửi các đơn vị đồng ý hoặc trả lại từng bước." : "Bảng là bản chính; sơ đồ được vẽ tự động từ bảng. Bấm một bước để xem chi tiết, trao đổi và nối với chức năng."}>
         <div className="flex flex-wrap items-center gap-2">
           <ProjectSelect path="/process" projects={projects} value={slug} />
-          <SheetButtons slug={slug} kind="process" canWrite={!!data?.canWrite} onDone={() => void reload()} />
+          <Segmented label="Bảng hay vòng rà soát" options={[{ id: "board", label: "Bảng quy trình" }, { id: "review", label: "Rà soát" }]} value={tab} onChange={(t) => go(t)} />
+          {tab === "board" ? <SheetButtons slug={slug} kind="process" canWrite={!!data?.canWrite} onDone={() => void reload()} /> : null}
         </div>
       </PageHeader>
       {error ? <Alert tone="error" className="mb-3">{error}</Alert> : null}
       {!data && !error ? <p className="py-8 text-center text-sm text-muted">Đang tải…</p> : null}
-      {data ? (
+      {data && tab === "review" ? <ReviewBoard base={base} processes={all.map((p) => ({ id: p.id, code: p.code, name: p.name, section: p.section, steps: p.steps.length, asked: openQuestions(p.notes) + p.steps.reduce((n, s) => n + openQuestions(s.notes), 0), badge: data.reviews[p.id] }))} current={reviewId} onOpen={(id) => go("review", id)} onOpenStep={(id) => { go("board"); setStepId(id); }} onChanged={() => void reload()} /> : null}
+      {data && tab === "board" ? (
         <>
           {live.length ? (
             <Card className="mb-4 p-4">
@@ -101,7 +106,7 @@ export function ProcessBoard({ slug, projects, initial }: { slug: string; projec
                   <div className="min-w-0 flex-1 basis-60">
                     {p.section ? <div className="text-[13px] text-muted">{p.section}</div> : null}
                     <h2 className="text-base font-semibold leading-snug">{p.code}. {p.name}</h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted"><MarkBadge mark={p.mark} />{p.steps.length} bước{p.deadline ? ` · thời hạn ${p.deadline}` : ""}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted"><MarkBadge mark={p.mark} />{p.steps.length} bước{p.deadline ? ` · thời hạn ${p.deadline}` : ""}{data.reviews[p.id] ? <button type="button" className="hover:underline" onClick={() => go("review", data.reviews[p.id].reviewId)}><ReviewBadge b={data.reviews[p.id]} /></button> : null}</div>
                   </div>
                   {data.canWrite ? <div className="flex gap-1.5"><Button size="sm" variant="secondary" icon="plus" onClick={() => setAdding(p)}>Thêm bước</Button><Button size="sm" variant="secondary" icon="edit" iconOnly onClick={() => setProcEdit(p)}>Sửa quy trình</Button></div> : null}
                 </div>
@@ -247,56 +252,7 @@ function FlowChart({ steps, onOpen }: { steps: Step[]; onOpen: (id: string) => v
   );
 }
 
-function Notes({ notes, base, processId, stepId, canComment, reload }: { notes: Note[]; base: string; processId: string; stepId?: string; canComment: boolean; reload: () => Promise<void> }) {
-  const [body, setBody] = useState("");
-  const [question, setQuestion] = useState(false);
-  const [askWho, setAskWho] = useState("");
-  const [answer, setAnswer] = useState<Note | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function add() {
-    if (!body.trim() || busy) return;
-    setBusy(true);
-    const r = await api(`${base}/notes`, { body: { processId, ...(stepId ? { stepId } : {}), kind: question ? "question" : "comment", body, ...(question && askWho.trim() ? { askWho } : {}) } });
-    setBusy(false);
-    setError(r.ok ? null : r.error);
-    if (r.ok) { setBody(""); setAskWho(""); setQuestion(false); await reload(); }
-  }
-  return (
-    <div>
-      <h3 className="text-[13px] font-medium text-muted">Trao đổi và điểm cần xác nhận</h3>
-      <ul className="mt-1.5 space-y-2">
-        {notes.map((n) => (
-          <li key={n.id} className={`rounded-lg border px-3 py-2 text-sm ${n.kind === "question" && !n.answeredAt ? "border-amber-500/50 bg-amber-500/10" : "border-line"}`}>
-            <div className="text-[13px] text-muted">{n.authorName} · {formatDateTime(n.createdAt)}{n.kind === "question" ? ` · cần xác nhận${n.askWho ? ` (hỏi ${n.askWho})` : ""}` : ""}</div>
-            <p className="mt-0.5 whitespace-pre-wrap break-words">{n.body}</p>
-            {n.answeredAt ? <div className="mt-1.5 border-l-2 border-line pl-2.5"><div className="text-[13px] text-muted">{n.answeredBy} trả lời · {formatDateTime(n.answeredAt)}</div><p className="whitespace-pre-wrap break-words">{n.answer}</p></div> : null}
-            {n.kind === "question" && canComment ? <button type="button" className="mt-1 text-[13px] font-medium text-brand hover:underline" onClick={() => setAnswer(n)}>{n.answeredAt ? "Sửa câu trả lời" : "Trả lời"}</button> : null}
-          </li>
-        ))}
-        {!notes.length ? <li className="text-sm text-muted">Chưa có trao đổi nào.</li> : null}
-      </ul>
-      {canComment ? (
-        <div className="mt-2 space-y-2">
-          <Textarea aria-label="Nội dung trao đổi" rows={2} maxLength={10000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Viết trao đổi hoặc điểm cần xác nhận" />
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-1.5"><input type="checkbox" checked={question} onChange={(e) => setQuestion(e.target.checked)} />Cần xác nhận</label>
-            {question ? <Input aria-label="Hỏi ai" value={askWho} maxLength={120} onChange={(e) => setAskWho(e.target.value)} placeholder="Hỏi ai (tuỳ chọn)" className="w-44" /> : null}
-            <Button size="sm" icon="send" disabled={!body.trim() || busy} onClick={() => void add()} className="ml-auto">Gửi</Button>
-          </div>
-          {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-        </div>
-      ) : null}
-      <ConfirmDialog open={!!answer} title="Trả lời điểm cần xác nhận" message={<p className="whitespace-pre-wrap">{answer?.body}</p>} inputLabel="Câu trả lời" inputRequired inputInitial={answer?.answer ?? ""} confirmLabel="Lưu câu trả lời" onCancel={() => setAnswer(null)}
-        onConfirm={async (v) => { const r = await api(`${base}/notes/${answer!.id}`, { method: "PATCH", body: { answer: v } }); if (!r.ok) return r.error; setAnswer(null); await reload(); }} />
-    </div>
-  );
-}
-
-const FIELD_TEXT: Record<string, string> = { code: "Mã", actor: "Ai làm", action: "Việc", detail: "Chi tiết", input: "Đầu vào", output: "Đầu ra", deadline: "Thời hạn", nextCodes: "Bước tiếp", rejectTo: "Quay về khi không đạt", mark: "Đánh dấu", source: "Nguồn", systemNote: "Ghi nhận trên hệ thống" };
 type Rev = { id: string; byName: string; createdAt: string; changes: Record<string, [unknown, unknown]> };
-const show = (k: string, v: unknown) => (Array.isArray(v) ? v.join(", ") : k === "mark" ? MARK_TEXT[v as Mark] : v == null ? "" : String(v)) || "(trống)";
-
 function StepPanel({ base, slug, p, s, data, onClose, reload }: { base: string; slug: string; p: Proc; s: Step; data: Data; onClose: () => void; reload: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);

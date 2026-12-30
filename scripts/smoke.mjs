@@ -885,6 +885,64 @@ try {
     const other = await call("POST", "/api/admin/projects", { cookie, body: { slug: `${slug}-b`, name: "Smoke B", mode: "collect" } });
     if (other.status < 500) await call("PATCH", `/api/admin/projects/${slug}-b`, { cookie, body: { features: { processTable: true, testing: true } } });
     ok((await call("PATCH", `/api/admin/projects/${slug}-b/functions/${F}`, { cookie, body: { name: "chiếm" } })).status === 404 && (await call("PATCH", `/api/admin/projects/${slug}-b/steps/${st1.data.id}`, { cookie, body: { action: "chiếm" } })).status === 404 && (await call("GET", `/api/admin/projects/${slug}-b/testing`, { cookie: T1.cookie })).status === 404, "không với được sang dữ liệu dự án khác");
+    // ── vòng rà soát quy trình ───────────────────────────────────────────────
+    {
+      const V0 = `${P}/reviews`;
+      const lst = await call("GET", V0, { cookie: BA.cookie });
+      const idOf = (n) => lst.data.people?.find((x) => x.name === n)?.id;
+      const [rv, ba] = [idOf("Smoke reviewer 1"), idOf("Smoke analyst 9")];
+      ok(lst.status === 200 && rv && ba, "BA thấy danh sách người có thể mời rà soát");
+      const body = { name: "Vòng 1", dueAt: "2030-01-31", processIds: [pr.data.id], reviewerIds: [rv, ba] };
+      ok((await call("POST", V0, { cookie: RV.cookie, body })).status === 403 && (await call("POST", V0, { headers: bearer, body })).status === 403, "người rà soát và AI (token) không mở được vòng rà soát");
+      ok((await call("POST", V0, { cookie: BA.cookie, body: { ...body, reviewerIds: ["khong-co"] } })).status === 400, "không mời được người chưa có quyền");
+      const rw = await call("POST", V0, { cookie: BA.cookie, body });
+      ok(rw.status === 201, "BA mở vòng rà soát", JSON.stringify(rw.data));
+      ok((await call("POST", V0, { cookie: BA.cookie, body })).status === 409, "một quy trình chỉ nằm trong một vòng đang mở");
+      const U = `${V0}/${rw.data.id}`;
+      const view = async (c = RV.cookie) => (await call("GET", U, { cookie: c })).data.review;
+      const item = (r, code) => r.entries[0].items.find((i) => i.content.code === code);
+      const say = (cookie, list, verdict, reason, headers) => call("POST", `${U}/decisions`, { cookie, headers, body: { items: list.map((i) => ({ id: i.id, version: i.version })), verdict, ...(reason ? { reason } : {}) } });
+      let r = await view();
+      const [a1, a2] = [item(r, "A1"), item(r, "A2")];
+      ok(a1 && a2 && r.total === 2 && r.count.pending === 2 && a1.content.systemNote === undefined, "vòng chụp đủ các bước, không kèm ghi chú nội bộ", JSON.stringify(r.count));
+      ok((await say(undefined, [a1], "agree", null, bearer)).status === 403 && (await say(T1.cookie, [a1], "agree")).status === 403 && (await say(V.cookie, [a1], "agree")).status === 403, "AI, người ngoài danh sách, người chỉ xem không quyết định được");
+      ok((await say(RV.cookie, [a1], "return")).status === 400, "trả lại thì phải ghi lý do");
+      ok((await say(RV.cookie, [a1], "return", "Thiếu hạn mức")).status === 200 && (await say(RV.cookie, [a2], "agree")).status === 200 && (await say(BA.cookie, [a1, a2], "agree")).status === 200, "ghi quyết định của từng người");
+      r = await view();
+      ok(item(r, "A1").state === "returned" && item(r, "A2").state === "agreed", "một người trả lại là bị trả lại, không theo số đông", JSON.stringify(r.count));
+      const qs = await call("POST", `${P}/notes`, { cookie: RV.cookie, body: { processId: pr.data.id, stepId: st2.data.id, kind: "question", body: "Ai duyệt thay?" } });
+      ok(item(await view(), "A2").state === "question" && (await say(BA.cookie, [a2], "agree")).status === 409, "còn điểm cần xác nhận thì chưa đồng ý được");
+      await call("PATCH", `${P}/notes/${qs.data.id}`, { cookie: BA.cookie, body: { answer: "Trưởng ca" } });
+      ok((await call("PATCH", U, { cookie: BA.cookie, body: { resend: true } })).status === 409, "chưa sửa gì thì không gửi lại");
+      await call("PATCH", `${P}/steps/${st1.data.id}`, { cookie: BA.cookie, body: { detail: "Tối đa 5 cuốn", systemNote: "ĐẠT" } });
+      r = await view();
+      ok(item(r, "A1").content.detail === null && item(r, "A1").editing === "changed" && !item(r, "A2").editing, "sửa bảng không đổi bản đang rà soát; báo có thay đổi chưa gửi");
+      const again = await call("PATCH", U, { cookie: BA.cookie, body: { resend: true } });
+      r = await view();
+      const b1 = item(r, "A1");
+      ok(again.data.changed === 1 && b1.version === 2 && b1.state === "pending" && b1.diff.detail?.[1] === "Tối đa 5 cuốn" && item(r, "A2").state === "agreed", "gửi lại: chỉ mục đã đổi phải xem lại, thấy chỗ khác", JSON.stringify([again.data, b1.state]));
+      ok((await say(RV.cookie, [a1], "agree")).status === 409, "không quyết định được trên bản cũ");
+      const st1n = await call("GET", `/api/admin/stats?project=${slug}`, { cookie: RV.cookie });
+      ok(st1n.data.analysis?.[0]?.reviewMine === 1, "tổng quan nhắc đúng số mục chờ mình", JSON.stringify(st1n.data.analysis?.[0]?.reviewMine));
+      await say(RV.cookie, [b1], "agree");
+      await say(BA.cookie, [b1], "agree");
+      ok((await call("PATCH", `/api/admin/projects/${slug}-b/reviews/${rw.data.id}`, { cookie, body: { close: true } })).status === 404 && (await call("GET", `/api/admin/projects/${slug}-b/reviews/${rw.data.id}`, { cookie })).status === 404, "không với được sang vòng của dự án khác");
+      ok((await call("PATCH", U, { cookie: RV.cookie, body: { close: true } })).status === 403 && (await call("PATCH", U, { headers: bearer, body: { close: true } })).status === 403, "người rà soát và AI không chốt được vòng");
+      const cl = await call("PATCH", U, { cookie: BA.cookie, body: { close: true } });
+      ok(cl.status === 200 && cl.data.approved.join() === "1", "chốt vòng: quy trình đủ đồng ý thì được duyệt", JSON.stringify(cl.data));
+      ok((await say(RV.cookie, [b1], "return", "Đổi ý")).status === 409, "chốt rồi không đổi quyết định được");
+      const badge = async () => (await call("GET", `${P}/process`, { cookie: RV.cookie })).data.reviews[pr.data.id]?.state;
+      const before = await badge();
+      await call("PATCH", `${P}/steps/${st2.data.id}`, { cookie: BA.cookie, body: { deadline: "1 ngày" } });
+      ok(before === "approved" && (await badge()) === "changed", "bảng ghi đã duyệt; sửa tiếp thì báo đã sửa sau khi duyệt", before);
+      const w2 = await call("POST", V0, { cookie: BA.cookie, body: { ...body, name: "Vòng 2" } });
+      const U2 = `${V0}/${w2.data.id}`;
+      const g2 = (await call("GET", U2, { cookie: BA.cookie })).data.review;
+      const out = g2.reviewers.map((x) => x.id);
+      ok((await call("PATCH", U2, { cookie: BA.cookie, body: { removeReviewer: out[0] } })).status === 200 && (await call("PATCH", U2, { cookie: BA.cookie, body: { removeReviewer: out[1] } })).status === 409, "rút được người rà soát nhưng phải còn ít nhất một");
+      const c2 = await call("PATCH", U2, { cookie: BA.cookie, body: { close: true } });
+      ok(c2.data.approved?.length === 0 && c2.data.rest?.join() === "1" && (await badge()) === "rejected", "chốt khi chưa ai đồng ý thì không được duyệt", JSON.stringify(c2.data));
+    }
     // Excel: tải về rồi nhập lại phải không đổi gì.
     for (const kind of ["process", "test"]) {
       const x = await fetch(`${HUB}${P}/sheet?kind=${kind}`, { headers: { Cookie: BA.cookie } });
