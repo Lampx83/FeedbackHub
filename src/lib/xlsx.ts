@@ -12,6 +12,8 @@ const MAX_INFLATED = 80 * 1024 * 1024;
 const MAX_CELLS = 400_000;
 const MAX_COLS = 200;
 const MAX_ROWS = 20_000;
+/** Giới hạn của chính Excel cho một ô. */
+const MAX_TEXT = 32_767;
 
 export class XlsxError extends Error {}
 const bad = (m: string) => new XlsxError(m);
@@ -115,14 +117,16 @@ export function readXlsx(buf: Buffer): SheetData[] {
     const rows: string[][] = [];
     let r = -1, c = -1, type = "", raw = "", inline = "", phonetic = false;
     const commit = () => {
-      if (c < 0 || c >= MAX_COLS || r < 0 || r >= MAX_ROWS) return;
+      if (c < 0 || c >= MAX_COLS || !Number.isInteger(r) || r < 0 || r >= MAX_ROWS) return;
       const v = type === "s" ? (strings[Number(raw)] ?? "") : type === "inlineStr" ? decode(inline) : type === "b" ? (raw === "1" ? "TRUE" : "FALSE") : decode(raw);
       if (!v) return;
-      if (++cells > MAX_CELLS) throw bad("Tệp có quá nhiều ô");
+      // Tính cả ô đệm: vài ô rải rác ở góc xa vẫn chiếm bộ nhớ như bảng đầy.
+      cells += 1 + Math.max(0, r + 1 - rows.length) + Math.max(0, c - (rows[r]?.length ?? 0));
+      if (cells > MAX_CELLS) throw bad("Tệp có quá nhiều ô");
       while (rows.length <= r) rows.push([]);
       const row = rows[r];
       while (row.length < c) row.push("");
-      row[c] = v;
+      row[c] = v.slice(0, MAX_TEXT);
     };
     for (const t of tags(xml, "row|c|v|t|rPh")) {
       if (t.name === "row") {

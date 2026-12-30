@@ -11,9 +11,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   const a = await requireAnalysisApi((await params).slug, "view", "testing");
   if (!a.ok) return a.response;
   const canWrite = allows(a.role, "write");
-  const [data, summary, members] = await Promise.all([
-    loadTesting(a.projectId),
-    analysisSummary(a.projectId, a.features),
+  const data = await loadTesting(a.projectId);
+  const [summary, members] = await Promise.all([
+    analysisSummary(a.projectId, a.features, data),
     canWrite ? prisma.adminUser.findMany({ where: { disabled: false, OR: [{ superAdmin: true }, { memberships: { some: { projectId: a.projectId, role: { in: ["manager", "analyst", "tester"] } } } }] }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
   ]);
   return json({ ...data, summary, members, me: a.viaToken ? null : a.admin.id, canWrite, canTest: allows(a.role, "test") && !a.viaToken });

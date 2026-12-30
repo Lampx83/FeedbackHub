@@ -1,13 +1,13 @@
 import { audit, requireAnalysisApi } from "@/lib/analysis-db";
 import { functionPatch } from "@/lib/analysis-schema";
-import { fail, json, readBody } from "@/lib/http";
+import { dup409, fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { normCode } from "@/lib/process";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ slug: string; id: string }> };
 
-export async function PATCH(req: Request, { params }: Ctx) {
+export const PATCH = dup409(async (req: Request, { params }: Ctx) => {
   const { slug, id } = await params;
   const a = await requireAnalysisApi(slug, "write", "testing", "processTable");
   if (!a.ok) return a.response;
@@ -27,7 +27,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     data: { ...data, ...(data.devState === "fixed" ? { fixedAt: new Date() } : {}), ...(steps ? { steps: { set: steps } } : {}) },
   });
   return json({ ok: true });
-}
+});
 
 /** Lưu trữ chức năng (không xoá): kết quả kiểm còn nguyên. */
 export async function DELETE(_req: Request, { params }: Ctx) {

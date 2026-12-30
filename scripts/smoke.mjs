@@ -870,6 +870,15 @@ try {
     await put(T1.cookie, { verdict: "fail", note: "Vẫn lỗi" });
     t0 = await tv();
     ok(t0.functions[0].devState === "open" && t0.summary.waitingDev === 1, "kiểm lại vẫn chưa đạt: trả về nhóm phát triển");
+    const back = await call("PATCH", `/api/admin/feedback/${fbId}`, { cookie, body: { status: "done", message: "Sửa lại lần hai" } });
+    const fixedAgain = (await tv()).functions[0].devState;
+    const reop = await call("PATCH", `/api/admin/feedback/${fbId}`, { cookie, body: { status: "pending", message: "Mở lại" } });
+    ok((await tv()).functions[0].devState === "open", "mở lại góp ý đã xong: chức năng về chưa xử lý", JSON.stringify([back.status, fixedAgain, reop.status, reop.data]));
+    const thread = (await call("GET", `/api/admin/feedback/${fbId}`, { cookie })).data;
+    ok(((thread.feedback ?? thread.item ?? thread).messages ?? []).some((m) => m.role === "user" && /cũng kiểm chưa đạt/.test(m.body)), "lời người kiểm thứ hai là tin người gửi, không phải lời quản trị");
+    const links = (await tv()).rounds[0].testers;
+    ok((await call("PATCH", `${P}/rounds/${R}`, { cookie: BA.cookie, body: { linkTester: { id: links[0].id, adminId: null } } })).status === 409, "không gỡ tài khoản khỏi người đã tự ghi kết quả");
+    ok((await call("PATCH", `${P}/rounds/${R}`, { headers: bearer, body: { linkTester: { id: links[0].id, adminId: null } } })).status === 403, "AI (token) không gắn được người kiểm với tài khoản");
     await call("PATCH", `${P}/steps/${st1.data.id}`, { cookie: BA.cookie, body: { deadline: "2 ngày" } });
     t0 = await tv();
     ok(t0.functions[0].results.every((r) => r.staleStep === "A1") && t0.summary.stale === 2, "bước nghiệp vụ đổi: nhắc xem lại kết quả cũ");
@@ -880,13 +889,21 @@ try {
     for (const kind of ["process", "test"]) {
       const x = await fetch(`${HUB}${P}/sheet?kind=${kind}`, { headers: { Cookie: BA.cookie } });
       const file = new Blob([await x.arrayBuffer()]);
-      const send = (apply, cookie) => { const f = new FormData(); f.set("file", file, "a.xlsx"); f.set("kind", kind); f.set("round", "Đợt 1"); if (apply) f.set("apply", "1"); return call("POST", `${P}/sheet`, { cookie, body: f }); };
+      const send = (apply, cookie, headers) => { const f = new FormData(); f.set("file", file, "a.xlsx"); f.set("kind", kind); f.set("round", "Đợt 1"); if (apply) f.set("apply", "1"); return call("POST", `${P}/sheet`, { cookie, headers, body: f }); };
       const dry = await send(false, BA.cookie);
       const c = dry.data.count ?? {};
       ok(x.status === 200 && dry.status === 200 && dry.data.dry === true && Object.values(c).every((n) => typeof n === "number" || (n.created === 0 && n.changed === 0)), `Excel ${kind}: tải về, nhập lại không đổi gì`, JSON.stringify(dry.data).slice(0, 400));
       ok((await send(true, T1.cookie)).status === 403 && (await send(true, BA.cookie)).status === 200, `Excel ${kind}: người kiểm thử không nhập được, BA nhập được`);
     }
     ok((await tv()).functions[0].results.length === 2, "nhập Excel không đè kết quả người kiểm đã ghi");
+    {
+      const f = new FormData();
+      f.set("file", new Blob([await (await fetch(`${HUB}${P}/sheet?kind=test`, { headers: { Cookie: BA.cookie } })).arrayBuffer()]), "a.xlsx"); f.set("kind", "test"); f.set("round", "Đợt AI"); f.set("apply", "1");
+      ok((await call("POST", `${P}/sheet`, { headers: bearer, body: f })).status === 403, "AI (token) không ghi được kết quả kiểm qua Excel");
+    }
+    const twice = await Promise.all([1, 2].map(() => call("POST", `${P}/functions`, { cookie: BA.cookie, body: { code: "F09", name: "Cùng lúc" } })));
+    ok(twice.map((r) => r.status).sort().join() === "201,409", "hai người thêm cùng mã một lúc: một được, một báo trùng", JSON.stringify(twice.map((r) => r.status)));
+    await call("DELETE", `${P}/functions/${twice.find((r) => r.status === 201)?.data.id}`, { cookie: BA.cookie });
     await call("PATCH", `${P}/rounds/${R}`, { cookie: BA.cookie, body: { closed: true } });
     ok((await put(T1.cookie, { verdict: "pass" })).status === 409, "đợt đã đóng thì không ghi thêm được");
     const an = (await call("GET", `/api/admin/stats?project=${slug}`, { cookie })).data.analysis;

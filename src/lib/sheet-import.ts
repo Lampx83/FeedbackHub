@@ -12,12 +12,13 @@ import { DEV_STATE_TEXT, FN_STATUS_TEXT, PRESENCE_TEXT, VERDICT_TEXT, type DevSt
 import type { OutCell, OutSheet, SheetData } from "./xlsx";
 
 export type NoteDraft = { kind: "comment" | "question"; body: string; author: string; at: string | null; answer?: string | null };
+/** `actor`/`mark` null = tệp không ghi: bước mới lấy mặc định, bước đã có trên hub giữ nguyên. */
 export type StepDraft = {
-  code: string | null; actor: string; action: string; detail: string | null; input: string | null; output: string | null; deadline: string | null;
-  nextCodes: string[]; rejectTo: string | null; mark: Mark; source: string | null; systemNote: string | null; functionCodes: string[]; notes: NoteDraft[];
+  code: string | null; actor: string | null; action: string; detail: string | null; input: string | null; output: string | null; deadline: string | null;
+  nextCodes: string[]; rejectTo: string | null; mark: Mark | null; source: string | null; systemNote: string | null; functionCodes: string[]; notes: NoteDraft[];
 };
 export type ProcessDraft = {
-  code: string; name: string; section: string | null; description: string | null; itStatus: string | null; mark: Mark; source: string | null; systemNote: string | null;
+  code: string; name: string; section: string | null; description: string | null; itStatus: string | null; mark: Mark | null; source: string | null; systemNote: string | null;
   steps: StepDraft[]; notes: NoteDraft[];
 };
 export type ResultDraft = {
@@ -27,7 +28,7 @@ export type FunctionDraft = { code: string; name: string; groupName: string | nu
 
 export const NO_ACTOR = "Chưa rõ vai trò";
 
-const clean = (s: string | undefined) => (s ?? "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").trim();
+const clean = (s: string | undefined) => (s ?? "").replace(/\u00a0/g, " ").split("\n").map((l) => l.trimEnd()).join("\n").trim();
 /** Ô "không có gì" mà các nhóm hay ghi. */
 const value = (s: string | undefined): string | null => {
   const t = clean(s);
@@ -77,8 +78,8 @@ function short(text: string): { action: string; detail: string | null } {
   return { action, detail: action === text.trim() ? null : text.trim() };
 }
 
-const blankStep = (p: Partial<StepDraft> & { actor: string; action: string }): StepDraft => ({
-  code: null, detail: null, input: null, output: null, deadline: null, nextCodes: [], rejectTo: null, mark: "keep", source: null, systemNote: null, functionCodes: [], notes: [], ...p,
+const blankStep = (p: Partial<StepDraft> & { actor: string | null; action: string }): StepDraft => ({
+  code: null, detail: null, input: null, output: null, deadline: null, nextCodes: [], rejectTo: null, mark: null, source: null, systemNote: null, functionCodes: [], notes: [], ...p,
 });
 
 const codes = (s: string | null) => (s ?? "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
@@ -99,7 +100,7 @@ export function parseProcessSheets(sheets: SheetData[]): { processes: ProcessDra
     const k = normCode(code);
     let p = by.get(k);
     if (!p) {
-      p = { code: cut(code, 40), name: cut(name, 300), section, description: null, itStatus: null, mark: "keep", source: null, systemNote: null, steps: [], notes: [] };
+      p = { code: cut(code, 40), name: cut(name, 300), section, description: null, itStatus: null, mark: null, source: null, systemNote: null, steps: [], notes: [] };
       by.set(k, p);
       processes.push(p);
     }
@@ -135,8 +136,8 @@ function parseFlat(sheet: SheetData, at: number, ensure: Ensure) {
       continue;
     }
     p.steps.push(blankStep({
-      code: g("mã bước"), actor: g("vai trò") ?? NO_ACTOR, action: cut(action, 300), detail: g("mô tả"), input: g("đầu vào"), output: g("đầu ra"), deadline: g("thời hạn"),
-      nextCodes: codes(g("bước tiếp")), rejectTo: g("không đạt thì về"), mark: parseMark(g("đánh dấu")) ?? "keep", source: g("nguồn"), systemNote: g("ghi nhận hệ thống"), functionCodes: codes(g("chức năng")),
+      code: g("mã bước"), actor: g("vai trò"), action: cut(action, 300), detail: g("mô tả"), input: g("đầu vào"), output: g("đầu ra"), deadline: g("thời hạn"),
+      nextCodes: codes(g("bước tiếp")), rejectTo: g("không đạt thì về"), mark: parseMark(g("đánh dấu")), source: g("nguồn"), systemNote: g("ghi nhận hệ thống"), functionCodes: codes(g("chức năng")),
     }));
   }
 }
@@ -211,7 +212,7 @@ function parseRoleTable(sheet: SheetData, at: number, ensure: Ensure, warnings: 
       const who = roleOf(how?.match(/^([^:.\n]{2,40}):/)?.[1].trim());
       const { action, detail } = short(m ? m[2].replace(/^[-–—:]\s*/, "") : title);
       p.steps.push(blankStep({
-        code: m ? m[1].replace(/\s/g, "") : null, actor: who ?? NO_ACTOR, action, detail: join(detail, how), mark: mark ?? (/!/.test(stt ?? "") ? "remove" : "add"), source: g(c.source), systemNote: g(c.sys), notes,
+        code: m ? m[1].replace(/\s/g, "") : null, actor: who, action, detail: join(detail, how), mark: mark ?? (/!/.test(stt ?? "") ? "remove" : "add"), source: g(c.source), systemNote: g(c.sys), notes,
       }));
       continue;
     }
@@ -222,7 +223,7 @@ function parseRoleTable(sheet: SheetData, at: number, ensure: Ensure, warnings: 
     const label = (t: string, v: string | null) => (v ? `${t}: ${v}` : null);
     p.section = section;
     p.itStatus = g(c.it);
-    p.mark = mark ?? "keep";
+    p.mark = mark;
     p.source = g(c.source);
     p.systemNote = g(c.sys);
     p.notes.push(...notes);
@@ -237,7 +238,7 @@ function parseRoleTable(sheet: SheetData, at: number, ensure: Ensure, warnings: 
         if (!who || (k && seen.has(k))) continue;
         if (k) seen.add(k);
         const { action, detail } = short(s.text || s.code!);
-        p.steps.push(blankStep({ code: s.code, actor: who, action, detail, mark: p.mark === "remove" ? "remove" : "keep", source: p.source }));
+        p.steps.push(blankStep({ code: s.code, actor: who, action, detail, mark: p.mark === "remove" ? "remove" : null, source: p.source }));
       }
     };
     pushSteps(c.desc, null);
@@ -279,6 +280,7 @@ export function parseTestSheets(sheets: SheetData[]): { functions: FunctionDraft
   const testers: { name: string; results: ResultDraft[] }[] = [];
   const warnings: string[] = [];
   const skipped: string[] = [];
+  const shortName = (s: string) => cut(s.replace(/^KT\s+\S+\s+(?=\S)/iu, "").trim() || s, 80);
   for (const sheet of sheets) {
     const at = findHeader(sheet.rows, (h) => h.includes("mã chức năng") && h.includes("tên chức năng"));
     // Trang tổng hợp cũng có hai cột đó nhưng không có cột trạng thái/kết quả của một người: bỏ qua.
@@ -292,10 +294,13 @@ export function parseTestSheets(sheets: SheetData[]): { functions: FunctionDraft
     const known = new Set(Object.values(c));
     const other = h.map((x, i) => i).filter((i) => h[i] && !known.has(i));
     const results: ResultDraft[] = [];
+    const seen = new Set<string>(), repeated = new Set<string>();
     for (const row of sheet.rows.slice(at + 1)) {
       const g = (i: number) => (i < 0 ? null : value(row[i]));
       const code = g(c.code), name = g(c.name);
       if (!code || !name || code.length > 40) continue;
+      if (seen.has(normCode(code))) { repeated.add(code); continue; }
+      seen.add(normCode(code));
       if (!functions.has(normCode(code))) {
         const dev = g(c.dev), reply = g(c.reply);
         // Nhãn chuẩn của hub ("Đã sửa"…) đã nằm ở devState; ghép vào phản hồi thì mỗi lần xuất/nhập lại dài thêm.
@@ -307,8 +312,10 @@ export function parseTestSheets(sheets: SheetData[]): { functions: FunctionDraft
       const r: ResultDraft = { functionCode: code, presence: parsePresence(g(c.presence)), verdict: parseVerdict(g(c.verdict)), missingData: g(c.data), missingAction: g(c.act), errorText: g(c.err), suggestion: g(c.sug), note };
       if (r.presence || r.verdict || r.missingData || r.missingAction || r.errorText || r.suggestion || r.note) results.push(r);
     }
-    const name = cut(sheet.name.replace(/^KT\s+\S+\s+(?=\S)/iu, "").trim() || sheet.name, 80);
-    testers.push({ name, results });
+    if (repeated.size) warnings.push(`Trang «${sheet.name}»: mã ${[...repeated].join(", ")} lặp lại, chỉ lấy dòng đầu.`);
+    // «KT SV1 An» và «KT SV2 An» là hai người: trùng tên rút gọn thì giữ tên trang đầy đủ.
+    const short = shortName(sheet.name);
+    testers.push({ name: sheets.filter((s) => shortName(s.name) === short).length > 1 ? cut(sheet.name, 80) : short, results });
   }
   if (!functions.size) warnings.push("Không tìm thấy trang kiểm thử nào: cần dòng tiêu đề có cột «Mã chức năng» và «Tên chức năng».");
   else if (skipped.length) warnings.push(`Không nhập các trang không phải bảng kiểm thử: ${skipped.join(", ")}.`);

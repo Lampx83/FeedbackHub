@@ -257,11 +257,15 @@ function Rounds({ data, base, reload, onAdd, onOpen }: { data: Data; base: strin
   );
 }
 
-function FunctionPanel({ base, slug, fn, data, round, onClose, reload }: { base: string; slug: string; fn: Fn; data: Data; round: Round | null; onClose: () => void; reload: () => Promise<void> }) {
+function FunctionPanel({ base, slug, fn, data, round: latest, onClose, reload }: { base: string; slug: string; fn: Fn; data: Data; round: Round | null; onClose: () => void; reload: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [caseEdit, setCaseEdit] = useState<Fn["cases"][number] | "new" | null>(null);
   const [caseGone, setCaseGone] = useState<string | null>(null);
+  // Giữ đợt lúc mở bảng: có đợt mới hay đợt bị đóng giữa chừng thì phần đang gõ không mất.
+  const [pinned] = useState(latest);
+  const round = data.rounds.find((r) => r.id === pinned?.id) ?? latest;
+  const canRecord = data.canTest && round && (!round.closedAt || (round.id === pinned?.id && !pinned.closedAt));
   const mine = round ? fn.results.find((r) => r.roundId === round.id && r.testerId === round.testers.find((t) => t.adminId && t.adminId === data.me)?.id) : undefined;
   const roundName = new Map(data.rounds.map((r) => [r.id, r.name]));
   return (
@@ -285,7 +289,7 @@ function FunctionPanel({ base, slug, fn, data, round, onClose, reload }: { base:
           {!fn.cases.length ? <li className="text-sm text-muted">Chưa có kịch bản.</li> : null}
         </ol>
       </div>
-      {data.canTest && round && !round.closedAt ? <ResultForm key={`${round.id}:${mine?.checkedAt ?? ""}`} base={base} fn={fn} round={round} mine={mine} reload={reload} /> : null}
+      {canRecord ? <ResultForm key={`${round.id}:${mine?.checkedAt ?? ""}`} base={base} fn={fn} round={round} mine={mine} reload={reload} /> : null}
       <div>
         <h3 className="text-[13px] font-medium text-muted">Kết quả của từng người</h3>
         <ul className="mt-1.5 space-y-2">

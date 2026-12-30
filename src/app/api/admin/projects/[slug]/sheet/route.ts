@@ -1,8 +1,8 @@
 import { audit, importProcesses, importTests, loadProcesses, loadTesting, requireAnalysisApi } from "@/lib/analysis-db";
-import { fail, json } from "@/lib/http";
+import { dup409, fail, json } from "@/lib/http";
 import { SYSTEM_TEXT } from "@/lib/process";
 import { parseProcessSheets, parseTestSheets, processSheets, testSheets } from "@/lib/sheet-import";
-import { latestPerTester } from "@/lib/testing";
+import { latestPerTester, personKeys } from "@/lib/testing";
 import { readXlsx, writeXlsx, XLSX_MAX_BYTES, XlsxError } from "@/lib/xlsx";
 
 export const runtime = "nodejs";
@@ -25,8 +25,20 @@ export async function GET(req: Request, { params }: Ctx) {
     const round = u.get("round");
     if (round && !t.rounds.some((r) => r.id === round)) return fail(404, "Không tìm thấy đợt kiểm");
     const rows = t.functions.flatMap((f) => latestPerTester(f.results.filter((r) => !round || r.roundId === round)).map((r) => ({ code: f.code, r })));
-    const names = [...new Set([...rows.map((x) => x.r.testerName), ...(round ? t.rounds.find((r) => r.id === round)!.testers.map((x) => x.name) : [])])].sort((x, y) => x.localeCompare(y, "vi"));
-    file = writeXlsx(testSheets({ functions: t.functions, testers: names.map((name) => ({ name, results: new Map(rows.filter((x) => x.r.testerName === name).map((x) => [x.code, x.r])) })) }));
+    // Một người có thể mang tên khác nhau ở các đợt: gom theo người, không theo tên.
+    const keyOf = personKeys(t.functions.flatMap((f) => f.results));
+    const people = new Map<string, { name: string; results: Map<string, (typeof rows)[number]["r"]> }>();
+    for (const x of rows) {
+      const k = keyOf(x.r);
+      const p = people.get(k) ?? { name: x.r.testerName, results: new Map() };
+      p.results.set(x.code, x.r);
+      people.set(k, p);
+    }
+    for (const x of round ? t.rounds.find((r) => r.id === round)!.testers : []) {
+      const k = keyOf({ testerId: x.id, testerName: x.name, testerAdminId: x.adminId });
+      if (!people.has(k)) people.set(k, { name: x.name, results: new Map() });
+    }
+    file = writeXlsx(testSheets({ functions: t.functions, testers: [...people.values()].sort((x, y) => x.name.localeCompare(y.name, "vi")) }));
   }
   return new Response(new Uint8Array(file), {
     headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${part === "testing" ? "kiem-thu" : "quy-trinh"}-${slug}-${new Date().toISOString().slice(0, 10)}.xlsx"`, "Cache-Control": "no-store" },
@@ -34,7 +46,7 @@ export async function GET(req: Request, { params }: Ctx) {
 }
 
 /** Nhập Excel (multipart: file, kind, apply=1 để ghi thật, round = tên đợt với kind=test). Không có apply thì chỉ xem trước. */
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = dup409(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   // Chặn tệp lớn trước khi đọc vào bộ nhớ; phải biết quyền trước khi đọc nội dung.
   const a = await requireAnalysisApi(slug, "write", "processTable", "testing");
@@ -48,6 +60,8 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!a.features[part]) return fail(404, "Dự án chưa bật phần này");
   if (file.size > XLSX_MAX_BYTES) return fail(413, "Tệp quá lớn (tối đa 8 MB)");
   const dry = form?.get("apply") !== "1";
+  // Kết quả kiểm là phán quyết của người: AI xem trước được nhưng không ghi được, kể cả qua Excel.
+  if (part === "testing" && !dry && a.viaToken) return fail(403, "Kết quả kiểm phải do người nhập, không nhập bằng token");
   const by = a.viaToken ? { id: a.admin.id, name: "AI Agent" } : { id: a.admin.id, name: a.admin.name };
   try {
     const sheets = readXlsx(Buffer.from(await file.arrayBuffer()));
@@ -68,9 +82,9 @@ export async function POST(req: Request, { params }: Ctx) {
     const r = await importTests(a.projectId, round, d, dry);
     if ("error" in r) return fail(409, r.error as string);
     if (!dry) await audit(a.admin, slug, "test.import", a.projectId, { file: file.name.slice(0, 200), round, count: r.count, viaToken: a.viaToken });
-    return json({ dry, ...r, warnings: d.warnings });
+    return json({ dry, ...r, warnings: [...d.warnings, ...r.warnings] });
   } catch (e) {
     if (e instanceof XlsxError) return fail(422, e.message);
     throw e;
   }
-}
+});

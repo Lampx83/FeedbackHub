@@ -12,7 +12,7 @@ export const DEV_STATES = ["open", "fixing", "fixed", "out_of_scope"] as const;
 export type DevState = (typeof DEV_STATES)[number];
 export const DEV_STATE_TEXT: Record<DevState, string> = { open: "Chưa xử lý", fixing: "Đang sửa", fixed: "Đã sửa", out_of_scope: "Ngoài phạm vi" };
 
-export type ResultLite = { testerId: string; testerName?: string; roundId: string; verdict: string | null; presence: string | null; checkedAt: string | Date };
+export type ResultLite = { testerId: string; testerName?: string; testerAdminId?: string | null; roundId: string; verdict: string | null; presence: string | null; checkedAt: string | Date };
 export type FnLite = { devState: string; fixedAt: string | Date | null };
 
 export const FN_STATUSES = ["pass", "partial", "fail", "blocked", "untested"] as const;
@@ -21,11 +21,22 @@ export const FN_STATUS_TEXT: Record<FnStatus, string> = { pass: "Đạt", partia
 
 const time = (d: string | Date) => new Date(d).getTime();
 
-/** Mỗi người kiểm chỉ tính kết quả mới nhất (theo tên khi có, vì mỗi đợt là một dòng người kiểm riêng). */
+type Person = Pick<ResultLite, "testerId" | "testerName" | "testerAdminId">;
+/**
+ * Khoá nhận ra một người qua nhiều đợt (mỗi đợt là một dòng người kiểm riêng): theo tài khoản khi đã gắn, không thì theo tên.
+ * Tên chưa gắn mà trùng với một dòng đã gắn tài khoản thì coi là cùng người.
+ */
+export function personKeys(all: Person[]): (r: Person) => string {
+  const linked = new Map(all.filter((r) => r.testerAdminId).map((r) => [r.testerName ?? r.testerId, r.testerAdminId!]));
+  return (r) => { const name = r.testerName ?? r.testerId; const id = r.testerAdminId ?? linked.get(name); return id ? `@${id}` : name; };
+}
+
+/** Mỗi người kiểm chỉ tính kết quả mới nhất. */
 export function latestPerTester<R extends ResultLite>(results: R[]): R[] {
+  const keyOf = personKeys(results);
   const by = new Map<string, R>();
   for (const r of results) {
-    const k = r.testerName ?? r.testerId;
+    const k = keyOf(r);
     const cur = by.get(k);
     if (!cur || time(r.checkedAt) > time(cur.checkedAt)) by.set(k, r);
   }

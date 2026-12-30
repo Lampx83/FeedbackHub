@@ -45,13 +45,12 @@ test("bảng quy trình của nhóm BA: mục, bước theo vai trò, dòng bổ
   assert.equal(p.name, "MƯỢN SÁCH");
   assert.equal(p.section, "MƯỢN TRẢ");
   assert.equal(p.mark, "edit");
-  assert.deepEqual(p.steps.map((s) => [s.code, s.actor, s.mark]), [["TT 1001", NO, "keep"], ["NM1001", "Người mượn", "keep"], ["NM1002", "Người mượn", "keep"], ["B2a", "Thủ thư", "add"], [null, NO, "remove"]].filter((x) => x[0] !== "TT 1001"));
+  assert.deepEqual(p.steps.map((s) => [s.code, s.actor, s.mark]), [["NM1001", "Người mượn", null], ["NM1002", "Người mượn", null], ["B2a", "Thủ thư", "add"], [null, null, "remove"]]);
   assert.equal(p.steps[0].action, "Đăng ký mượn sách trên mạng.");
   assert.match(p.steps[0].detail!, /tối đa 3 cuốn/);
   assert.deepEqual(p.notes.map((n) => [n.kind, n.author, n.at?.slice(0, 10) ?? null]), [["question", "Bảng Excel", null], ["comment", "An", "2026-01-06"]]);
   assert.match(warnings.join(" "), /Cột lạ/);
 });
-const NO = "Chưa rõ vai trò";
 
 test("mã ở cột Mô tả được gán vai trò theo tiền tố khi cột vai trò có dùng tiền tố đó", () => {
   const rows = table.rows.map((r) => [...r]);
@@ -93,6 +92,30 @@ test("bảng kiểm thử: mỗi trang là một người kiểm; xuất ra nh�
   assert.deepEqual(back.testers, [{ name: "Bình", results: t.results }]);
   assert.equal(back.functions[0].devState, "fixed");
   assert.equal(back.functions[0].devReply, r.functions[0].devReply);
+});
+
+test("kiểm thử: mã lặp chỉ lấy dòng đầu; hai trang trùng tên rút gọn vẫn là hai người", () => {
+  const H = ["Mã chức năng", "Tên chức năng", "Trạng thái"];
+  const r = parseTestSheets([{ name: "KT SV1 An", rows: [H, ["A.1", "x", "Có"], ["a.1", "x", "Chưa có"]] }, { name: "KT SV2 An", rows: [H, ["A.1", "x", "Có"]] }]);
+  assert.deepEqual(r.testers.map((t) => [t.name, t.results.length, t.results[0].presence]), [["KT SV1 An", 1, "yes"], ["KT SV2 An", 1, "yes"]]);
+  assert.match(r.warnings.join(), /a\.1 lặp lại/);
+});
+
+test("ô toàn dấu cách rất dài không làm treo máy chủ; ô rải rác không ngốn bộ nhớ", () => {
+  const long = " ".repeat(32_000) + "x";
+  const t0 = Date.now();
+  parseProcessSheets([{ name: "x", rows: [HEAD, ...Array.from({ length: 200 }, (_, i) => [String(i + 1), long, "", "", long, long, long, long, long, long])] }]);
+  parseTestSheets([{ name: "x", rows: [["Mã chức năng", "Tên chức năng", "Trạng thái", "Tình trạng"], ...Array.from({ length: 200 }, (_, i) => [`F${i}`, long, long, long])] }]);
+  assert.ok(Date.now() - t0 < 3000, `mất ${Date.now() - t0} ms`);
+  const far = Array.from({ length: 3000 }, () => [...Array<null>(199).fill(null), "x"]);
+  assert.throws(() => readXlsx(writeXlsx([{ name: "a", rows: far }])), /quá nhiều ô/);
+});
+
+test("một người gắn tài khoản ở đợt sau được nhận ra dù tên khác", () => {
+  const r = (testerId: string, testerName: string, testerAdminId: string | null, verdict: string, checkedAt: string) => ({ testerId, testerName, testerAdminId, roundId: testerId, verdict, presence: null, checkedAt });
+  assert.equal(functionStatus([r("1", "An", "u1", "fail", "2026-01-01"), r("2", "Nguyễn An", "u1", "pass", "2026-01-02")]), "pass");
+  assert.equal(functionStatus([r("1", "An", null, "fail", "2026-01-01"), r("2", "An", "u1", "pass", "2026-01-02")]), "pass");
+  assert.equal(functionStatus([r("1", "An", null, "fail", "2026-01-01"), r("2", "Bình", "u1", "pass", "2026-01-02")]), "partial");
 });
 
 test("đọc nhãn kết quả, tình trạng, ngày", () => {

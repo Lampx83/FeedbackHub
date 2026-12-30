@@ -1,13 +1,13 @@
 import { audit, requireAnalysisApi } from "@/lib/analysis-db";
 import { processPatch } from "@/lib/analysis-schema";
-import { fail, json, readBody } from "@/lib/http";
+import { dup409, fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { normCode } from "@/lib/process";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ slug: string; id: string }> };
 
-export async function PATCH(req: Request, { params }: Ctx) {
+export const PATCH = dup409(async (req: Request, { params }: Ctx) => {
   const { slug, id } = await params;
   const a = await requireAnalysisApi(slug, "write", "processTable");
   if (!a.ok) return a.response;
@@ -18,7 +18,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (b.value.code && all.some((p) => p.id !== id && normCode(p.code) === normCode(b.value.code))) return fail(409, `Mã ${b.value.code} đã dùng cho quy trình khác`);
   await prisma.bizProcess.update({ where: { id }, data: b.value });
   return json({ ok: true });
-}
+});
 
 /** Lưu trữ (không xoá): ẩn khỏi bảng, dữ liệu còn nguyên; nhập lại Excel có mã này thì hiện trở lại. */
 export async function DELETE(_req: Request, { params }: Ctx) {

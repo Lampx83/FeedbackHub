@@ -1,7 +1,7 @@
 import { audit, loadProcesses, requireAnalysisApi } from "@/lib/analysis-db";
 import { allows } from "@/lib/admin-access";
 import { processCreate } from "@/lib/analysis-schema";
-import { fail, json, readBody } from "@/lib/http";
+import { dup409, fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { normCode } from "@/lib/process";
 
@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   return json({ processes, functions, canWrite: allows(a.role, "write"), canComment: allows(a.role, "comment") });
 }
 
-export async function POST(req: Request, { params }: Ctx) {
+export const POST = dup409(async (req: Request, { params }: Ctx) => {
   const { slug } = await params;
   const a = await requireAnalysisApi(slug, "write", "processTable");
   if (!a.ok) return a.response;
@@ -31,4 +31,4 @@ export async function POST(req: Request, { params }: Ctx) {
   const p = await prisma.bizProcess.create({ data: { ...b.value, projectId: a.projectId, position: Math.max(0, ...all.map((x) => x.position)) + 10 } });
   await audit(a.admin, slug, "process.create", p.id, { code: p.code, name: p.name });
   return json({ ok: true, id: p.id }, { status: 201 });
-}
+});

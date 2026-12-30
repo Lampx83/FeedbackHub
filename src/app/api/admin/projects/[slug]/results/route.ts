@@ -1,7 +1,7 @@
 import { requireAnalysisApi, withHistory } from "@/lib/analysis-db";
 import { resultPut } from "@/lib/analysis-schema";
 import { addMessage, createFeedback } from "@/lib/feedback";
-import { fail, json, readBody } from "@/lib/http";
+import { dup409, fail, json, readBody } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { OPEN_STATUSES } from "@/lib/status";
 import { functionRef, TEST_SOURCE } from "@/lib/testing";
@@ -13,7 +13,7 @@ type Ctx = { params: Promise<{ slug: string }> };
  * Ghi kết quả kiểm của CHÍNH người đang đăng nhập. Không ai ghi thay người khác; token cá nhân (AI) bị từ chối, vì đây là
  * phán quyết của người. Chưa đạt + `createFeedback` thì báo nhóm phát triển qua bảng góp ý.
  */
-export async function PUT(req: Request, { params }: Ctx) {
+export const PUT = dup409(async (req: Request, { params }: Ctx) => {
   const a = await requireAnalysisApi((await params).slug, "test", "testing");
   if (!a.ok) return a.response;
   if (a.viaToken) return fail(403, "Kết quả kiểm phải do người kiểm ghi, không ghi bằng token");
@@ -30,7 +30,7 @@ export async function PUT(req: Request, { params }: Ctx) {
   // Người có quyền kiểm mà chưa ở trong đợt thì tự vào đợt khi ghi kết quả đầu tiên.
   let name = a.admin.name;
   for (let i = 2; round.testers.some((t) => t.name === name && t.adminId !== a.admin.id); i++) name = `${a.admin.name} (${i})`;
-  const tester = round.testers.find((t) => t.adminId === a.admin.id) ?? (await prisma.testTester.create({ data: { roundId, adminId: a.admin.id, name } }));
+  const tester = round.testers.find((t) => t.adminId === a.admin.id) ?? (await prisma.testTester.upsert({ where: { roundId_adminId: { roundId, adminId: a.admin.id } }, create: { roundId, adminId: a.admin.id, name }, update: {} }));
   const old = await prisma.testResult.findUnique({ where: { testerId_functionId: { testerId: tester.id, functionId } } });
   const saved = await prisma.testResult.upsert({
     where: { testerId_functionId: { testerId: tester.id, functionId } },
@@ -49,7 +49,8 @@ export async function PUT(req: Request, { params }: Ctx) {
     const linked = await prisma.testResult.findMany({ where: { functionId, feedbackId: { not: null } }, select: { feedbackId: true } });
     const open = await prisma.feedback.findFirst({ where: { id: { in: linked.map((r) => r.feedbackId!) }, projectId: a.projectId, status: { in: [...OPEN_STATUSES] } }, orderBy: { createdAt: "asc" } });
     if (open) {
-      await addMessage(a.project, open, { role: "admin", authorName: a.admin.name, body: `${a.admin.name} cũng kiểm chưa đạt (đợt «${round.name}»).${body ? `\n\n${body}` : ""}`.slice(0, 10_000) });
+      // Vai "user": đây là lời người báo lỗi. AI đọc nó như dữ liệu, không như chỉ thị của quản trị.
+      await addMessage(a.project, open, { role: "user", authorName: a.admin.name, body: `${a.admin.name} cũng kiểm chưa đạt (đợt «${round.name}»).${body ? `\n\n${body}` : ""}`.slice(0, 10_000) });
       feedback = { id: open.id, joined: true };
     } else {
       const fb = await createFeedback(
@@ -62,4 +63,4 @@ export async function PUT(req: Request, { params }: Ctx) {
     await prisma.testResult.update({ where: { id: saved.id }, data: { feedbackId: feedback.id } });
   }
   return json({ ok: true, id: saved.id, feedback });
-}
+});

@@ -3,9 +3,9 @@ import type { Prisma } from "@prisma/client";
 import { projectFilter, projectScope, requireProjectApi, type Level } from "./admin-access";
 import { fail } from "./http";
 import { prisma } from "./prisma";
-import { normCode, stepSystemStatus } from "./process";
+import { normCode, stepSystemStatus, type Mark } from "./process";
 import { projectFeatures } from "./project-config";
-import type { FunctionDraft, ProcessDraft, ResultDraft, StepDraft } from "./sheet-import";
+import { NO_ACTOR, type FunctionDraft, ProcessDraft, ResultDraft, StepDraft } from "./sheet-import";
 import { functionStatus, isConflict, needsRecheck, waitsForDev, type FnStatus } from "./testing";
 
 type Part = "processTable" | "testing";
@@ -34,7 +34,7 @@ export const audit = (admin: { name: string; email: string }, projectSlug: strin
 /** Các trường của bước có lưu lịch sử. `KEY` là trường làm thay đổi cách kiểm: đổi thì chức năng nối với bước phải xem lại. */
 export const STEP_FIELDS = ["code", "actor", "action", "detail", "input", "output", "deadline", "nextCodes", "rejectTo", "mark", "source", "systemNote"] as const;
 const KEY = new Set<string>(["actor", "action", "input", "output", "deadline", "nextCodes", "rejectTo"]);
-export type StepPatch = Partial<Pick<StepDraft, (typeof STEP_FIELDS)[number]>>;
+export type StepPatch = Partial<Omit<Pick<StepDraft, (typeof STEP_FIELDS)[number]>, "actor" | "mark"> & { actor: string; mark: Mark }>;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -44,9 +44,9 @@ export function stepChanges(before: Record<string, unknown>, patch: StepPatch) {
   return out;
 }
 
-const resultLite = { select: { testerId: true, roundId: true, verdict: true, presence: true, checkedAt: true, tester: { select: { name: true } } } } as const;
-type Lite = { testerId: string; roundId: string; verdict: string | null; presence: string | null; checkedAt: Date; tester: { name: string } };
-const lite = (rs: Lite[]) => rs.map((r) => ({ ...r, testerName: r.tester.name }));
+const resultLite = { select: { testerId: true, roundId: true, verdict: true, presence: true, checkedAt: true, tester: { select: { name: true, adminId: true } } } } as const;
+type Lite = { testerId: string; roundId: string; verdict: string | null; presence: string | null; checkedAt: Date; tester: { name: string; adminId: string | null } };
+const lite = (rs: Lite[]) => rs.map((r) => ({ ...r, testerName: r.tester.name, testerAdminId: r.tester.adminId }));
 
 /** Chức năng → lần gần nhất một bước nối với nó đổi nội dung quan trọng (chỉ tính sau khi bước đã có lịch sử). */
 async function stepChangeTimes(projectId: string) {
@@ -92,7 +92,8 @@ type Counts = { created: number; changed: number; same: number };
 const zero = (): Counts => ({ created: 0, changed: 0, same: 0 });
 
 const PROCESS_FIELDS = ["name", "section", "description", "itStatus", "mark", "source", "systemNote"] as const;
-const stepKey = (s: { code: string | null; actor: string; action: string }) => normCode(s.code) || `${s.actor}|${s.action}`.normalize("NFC").toLowerCase();
+const actionKey = (s: { action: string }) => s.action.normalize("NFC").toLowerCase();
+const stepKey = (s: { code: string | null; actor: string | null; action: string }) => normCode(s.code) || `${(s.actor ?? NO_ACTOR).normalize("NFC").toLowerCase()}|${actionKey(s)}`;
 
 /**
  * Ghi các quy trình đọc từ Excel. `dry` = chỉ tính sẽ thêm/sửa gì. Không bao giờ xoá: bước có trên hub mà không có trong tệp
@@ -133,20 +134,27 @@ export async function importProcesses(projectId: string, drafts: ProcessDraft[],
 
         const left = [...(old?.steps ?? [])];
         let pos = Math.max(0, ...left.map((s) => s.position));
+        const wanted = new Set(d.steps.map(stepKey));
         for (const s of d.steps) {
-          const i = left.findIndex((x) => stepKey(x) === stepKey(s));
+          let i = left.findIndex((x) => stepKey(x) === stepKey(s));
+          // Bước không mã đã được sửa vai trò hoặc thêm mã trên hub: nhận ra qua thao tác, để không tạo bước trùng.
+          if (i < 0 && !normCode(s.code)) {
+            const alike = left.filter((x) => actionKey(x) === actionKey(s) && !wanted.has(stepKey(x)));
+            if (alike.length === 1) i = left.indexOf(alike[0]);
+          }
           const cur = i >= 0 ? left.splice(i, 1)[0] : null;
           const patch: StepPatch = {};
           for (const k of STEP_FIELDS) { const v = s[k]; if (Array.isArray(v) ? v.length : v) Object.assign(patch, { [k]: v }); }
+          const actor = s.actor ?? cur?.actor ?? NO_ACTOR;
           const changes = cur ? stepChanges(cur, patch) : {};
           const st = !cur ? "created" : Object.keys(changes).length || cur.archivedAt ? "changed" : "same";
           count.steps[st]++;
-          row.steps.push({ code: s.code, actor: s.actor, action: s.action, state: st });
+          row.steps.push({ code: s.code, actor, action: s.action, state: st });
           const link = s.functionCodes.map((c) => { const id = fns.get(normCode(c)); if (!id) missingFns.add(c); return id; }).filter((x): x is string => Boolean(x));
           let sid = cur?.id ?? "";
           if (!dry) {
             const connect = link.length ? { functions: { connect: link.map((id) => ({ id })) } } : {};
-            if (!cur) sid = (await tx.bizStep.create({ data: { projectId, processId: pid, actor: s.actor, action: s.action, position: (pos += 10), ...patch, ...connect } })).id;
+            if (!cur) sid = (await tx.bizStep.create({ data: { projectId, processId: pid, position: (pos += 10), ...patch, actor, action: s.action, ...connect } })).id;
             else if (st === "changed" || link.length) {
               await tx.bizStep.update({ where: { id: sid }, data: { ...patch, archivedAt: null, ...connect } });
               if (Object.keys(changes).length) await tx.bizRevision.create({ data: { stepId: sid, byName: `${by.name} (nhập Excel)`, changes: changes as Prisma.InputJsonValue } });
@@ -171,7 +179,7 @@ export async function loadTesting(projectId: string) {
       include: {
         cases: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
         steps: { where: { archivedAt: null }, select: { id: true, code: true, action: true, process: { select: { code: true, name: true } } } },
-        results: { include: { tester: { select: { name: true } } } },
+        results: { include: { tester: { select: { name: true, adminId: true } } } },
       },
     }),
     prisma.testRound.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, include: { testers: { orderBy: { name: "asc" }, select: { id: true, name: true, adminId: true } } } }),
@@ -187,6 +195,7 @@ export async function loadTesting(projectId: string) {
         results: results.map(({ tester, ...r }) => ({
           ...r,
           testerName: tester.name,
+          testerAdminId: tester.adminId,
           recheck: needsRecheck(f, r),
           /** Bước nghiệp vụ đã đổi sau lần kiểm này. */
           staleStep: ch && ch.at > r.checkedAt ? ch.step : null,
@@ -198,10 +207,31 @@ export async function loadTesting(projectId: string) {
 }
 export type TestingView = Awaited<ReturnType<typeof loadTesting>>;
 
-/** Số liệu gọn của một dự án cho bảng điều khiển. Tiến độ và kiểm lại tính theo các đợt đang mở. */
-export async function analysisSummary(projectId: string, parts: { processTable: boolean; testing: boolean }) {
+type SummaryInput = {
+  functions: { id: string; groupName: string | null; devState: string; cases: unknown[]; status: FnStatus; waitsForDev: boolean; results: { roundId: string; verdict: string | null; presence: string | null; recheck: boolean; staleStep: string | null }[] }[];
+  rounds: { id: string; closedAt: Date | null }[];
+};
+
+/** Bản gọn của `loadTesting`: không đọc phần chữ và lịch sử, vì bảng điều khiển hỏi lại mỗi 30 giây. */
+async function loadCounts(projectId: string): Promise<SummaryInput> {
+  const [functions, rounds, changed] = await Promise.all([
+    prisma.testFunction.findMany({ where: { projectId, archivedAt: null }, orderBy: [{ position: "asc" }, { code: "asc" }], select: { id: true, groupName: true, devState: true, fixedAt: true, cases: { where: { archivedAt: null }, select: { id: true }, take: 1 }, results: resultLite } }),
+    prisma.testRound.findMany({ where: { projectId }, select: { id: true, closedAt: true } }),
+    stepChangeTimes(projectId),
+  ]);
+  return {
+    functions: functions.map((f) => {
+      const ch = changed.get(f.id), rs = lite(f.results);
+      return { ...f, status: functionStatus(rs), waitsForDev: waitsForDev(f, rs), results: rs.map((r) => ({ ...r, recheck: needsRecheck(f, r), staleStep: ch && ch.at > r.checkedAt ? ch.step : null })) };
+    }),
+    rounds,
+  };
+}
+
+/** Số liệu gọn của một dự án cho bảng điều khiển. Tiến độ và kiểm lại tính theo các đợt đang mở. `loaded` = dữ liệu đã đọc sẵn. */
+export async function analysisSummary(projectId: string, parts: { processTable: boolean; testing: boolean }, loaded?: SummaryInput) {
   const [t, steps, openQuestions] = await Promise.all([
-    loadTesting(projectId),
+    loaded ?? loadCounts(projectId),
     parts.processTable ? prisma.bizStep.findMany({ where: { projectId, archivedAt: null, mark: { not: "remove" }, process: { archivedAt: null } }, select: { id: true, systemNote: true, functions: { where: { archivedAt: null }, select: { id: true } } } }) : Promise.resolve([]),
     parts.processTable ? prisma.bizNote.count({ where: { projectId, kind: "question", answeredAt: null, process: { archivedAt: null }, OR: [{ stepId: null }, { step: { archivedAt: null } }] } }) : Promise.resolve(0),
   ]);
@@ -266,12 +296,15 @@ export async function importTests(projectId: string, roundName: string, d: { fun
       const existing = await tx.testFunction.findMany({ where: { projectId } });
       const ids = new Map<string, string>();
       let order = Math.max(0, ...existing.map((f) => f.position));
+      const reopened: string[] = [];
       for (const f of d.functions) {
         const old = existing.find((x) => normCode(x.code) === normCode(f.code));
         const data: Partial<FunctionDraft> & { fixedAt?: Date } = {};
         for (const k of ["name", "accounts", "devReply", "howToCheck", "groupName"] as const) if (f[k] && f[k] !== old?.[k] && !(k === "groupName" && old?.groupName)) Object.assign(data, { [k]: f[k] });
         // "Chưa xử lý" trong tệp có thể chỉ là ô trống: không kéo lùi trạng thái đã có trên hub.
-        if (f.devState !== "open" && f.devState !== old?.devState) { data.devState = f.devState; if (f.devState === "fixed") data.fixedAt = now; }
+        // Đã sửa rồi mà kiểm lại chưa đạt (hub trả về "chưa xử lý"): tệp cũ không được đánh dấu "đã sửa" lần nữa.
+        if (f.devState === "fixed" && old && old.devState !== "fixed" && old.fixedAt) reopened.push(f.code);
+        else if (f.devState !== "open" && f.devState !== old?.devState) { data.devState = f.devState; if (f.devState === "fixed") data.fixedAt = now; }
         const st = !old ? "created" : Object.keys(data).length || old.archivedAt ? "changed" : "same";
         count.functions[st]++;
         let id = old?.id ?? "";
@@ -300,7 +333,7 @@ export async function importTests(projectId: string, roundName: string, d: { fun
           else await tx.testResult.update({ where: { id: old.id }, data: { ...patch, history: withHistory(old, patch), checkedAt: now } });
         }
       }
-      return { count, testers: d.testers.map((t) => ({ name: t.name, results: t.results.length, verdicts: t.results.filter((r) => r.verdict).length })) };
+      return { count, warnings: reopened.length ? [`Giữ nguyên tình trạng trên hub của ${reopened.join(", ")}: đã từng báo sửa nhưng được mở lại. Sửa xong thật thì đổi tình trạng ngay trên hub.`] : [], testers: d.testers.map((t) => ({ name: t.name, results: t.results.length, verdicts: t.results.filter((r) => r.verdict).length })) };
     },
     { timeout: 60_000, maxWait: 10_000 },
   );

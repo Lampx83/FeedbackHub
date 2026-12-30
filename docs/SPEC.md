@@ -199,7 +199,7 @@ Chuỗi dữ liệu: `BizProcess → BizStep ↔ TestFunction → TestCase`, `Te
 
 - **Kết quả kiểm là phán quyết của người:** mỗi người chỉ ghi được kết quả của mình; token cá nhân (AI) bị từ chối 403, cũng như khi trả lời điểm cần xác nhận. Nhập Excel đánh dấu `imported`, không đè kết quả người kiểm đã tự ghi.
 - **Trạng thái chức năng** lấy kết quả mới nhất của từng người: đều đạt là `pass`, vừa đạt vừa chưa là `partial`. "Đã có chức năng" mà chưa ai kết luận thì vẫn là chưa kiểm. Chức năng `out_of_scope` không tính vào tiến độ.
-- **Cần kiểm lại:** chức năng chuyển `fixed` (sửa tay, hoặc góp ý gắn với kết quả kiểm chuyển `done`) thì người từng báo chưa đạt phải kiểm lại; kiểm lại vẫn chưa đạt thì chức năng về `open`. Bước nghiệp vụ đổi vai trò, việc, vào/ra, thời hạn hay bước tiếp thì các kết quả kiểm trước đó được nhắc xem lại.
+- **Cần kiểm lại:** chức năng chuyển `fixed` (sửa tay, hoặc góp ý gắn với kết quả kiểm chuyển `done`) thì người từng báo chưa đạt phải kiểm lại; kiểm lại vẫn chưa đạt, hoặc góp ý được mở lại, thì chức năng về `open`. Bước nghiệp vụ đổi vai trò, việc, vào/ra, thời hạn hay bước tiếp thì các kết quả kiểm trước đó được nhắc xem lại.
 - **Sơ đồ** vẽ từ bảng. Chưa bước nào khai bước tiếp thì chỉ nối trong từng vai trò, không suy ra luồng giữa các vai trò.
 - Không xoá hẳn: `DELETE` chỉ đặt `archivedAt`.
 
